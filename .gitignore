@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+build/
+dist/
+releases/
+*.BIN
+*.bin
+*.dng
+!examples/RAW0001-grayscale.dng
+!examples/RAW0001-color.dng

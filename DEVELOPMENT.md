@@ -1,0 +1,34 @@
+# Building and checking RAWSpark
+
+The source version runs with Python 3.10+ and NumPy. The GUI also needs Tk. Run from this directory.
+
+```powershell
+python -m pip install numpy
+python gui.pyw
+python rs.py --help
+```
+
+For the Windows build use 64-bit Python 3.13 with Tk, NumPy 2.5.5 and PyInstaller 6.22.3. Use a fresh output directory for each build. The release executables share a runtime folder. Keep the README and runtime license notices with the distributed files.
+
+```powershell
+python -m pip install numpy==2.5.5 pyinstaller==6.22.3
+python -m PyInstaller --distpath dist RAWSpark.spec
+```
+
+Run the regression tests from the repository root. They generate a packed EXR1 test frame, check invalid captures and output handling, and decode the two published examples with LibRaw through rawpy. Test-only dependencies are rawpy and tifffile.
+
+```powershell
+python -m pip install rawpy tifffile
+python -B test_rs.py -v
+```
+
+For an additional camera regression test, set `RS_RAW01` to a directory containing the original RAW-01 `RAW0001.BIN` and the EXSpark extractor's `decoded/A.pgm` and `decoded/B.pgm`. The original camera files are outside this repository. Only the reference comparison is skipped when this directory is unavailable.
+
+## Evidence
+
+- [EXR1 layout and extraction](https://github.com/FamousMaslina/EXSpark/blob/main/versions/fw-v2.2-build1-core-v0.8/RAW.md)
+- [CMYG reconstruction and reference coefficients](capture.py)
+- [RAW-01 camera report](https://github.com/FamousMaslina/EXSpark/blob/main/versions/fw-v2.2-build1-core-v0.8/evidence/camera.json)
+- [Example outputs from the Windows CLI](examples/)
+
+The color checks use synthetic repeated cells from three rounded Diag5 sample means. They establish the dominant primary for those inputs. Only the laptop scene supplied a complete EXR1 frame. No chart calibration or camera installation was performed.
