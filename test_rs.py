@@ -74,6 +74,22 @@ class TestRS(unittest.TestCase):
         gray, rgb = capture.reconstruct(np.zeros((8, 8)))
         self.assertFalse(gray.any() or rgb.any())
 
+    def test_core_010(self):
+        data = bytearray(self.source.read_bytes())
+        expected = capture.read_capture(self.source).mosaic
+        struct.pack_into('>I', data, 60, 0xA2369616)
+        for n in range(1, 5):
+            struct.pack_into('>I', data, 4, n)
+            struct.pack_into('>I', data, 508, zlib.crc32(data[:508]))
+            path = self.out / f'RAW000{n}.BIN'
+            path.write_bytes(data)
+            np.testing.assert_array_equal(capture.read_capture(path).mosaic, expected)
+        data[:4] = b'EXF1'
+        struct.pack_into('>I', data, 508, zlib.crc32(data[:508]))
+        path.write_bytes(data)
+        with self.assertRaisesRegex(ValueError, 'flushed'):
+            capture.read_capture(path)
+
     def test_invalid_inputs(self):
         path = self.out / 'test.bin'
         original = self.source.read_bytes()

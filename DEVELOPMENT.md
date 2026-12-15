@@ -15,7 +15,7 @@ python -m pip install numpy==2.5.5 pyinstaller==6.22.3
 python -m PyInstaller --distpath dist RAWSpark.spec
 ```
 
-Run the regression tests from the repository root. They generate a packed EXR1 test frame, check invalid captures and output handling, and decode the two published examples with LibRaw through rawpy. Test-only dependencies are rawpy and tifffile.
+Run the regression tests from this repository root. They generate packed EXR1 frames, check all four slot names, reject flushed slots, check output handling and decode the two published examples with LibRaw through rawpy. Test-only dependencies are rawpy and tifffile.
 
 ```powershell
 python -m pip install rawpy tifffile
@@ -31,4 +31,4 @@ For an additional camera regression test, set `RS_RAW01` to a directory containi
 - [RAW-01 camera report](https://github.com/FamousMaslina/EXSpark/blob/main/versions/fw-v2.2-build1-core-v0.8/evidence/camera.json)
 - [Example outputs from the Windows CLI](examples/)
 
-The color checks use synthetic repeated cells from three rounded Diag5 sample means. They establish the dominant primary for those inputs. Only the laptop scene supplied a complete EXR1 frame. No chart calibration or camera installation was performed.
+The color checks use synthetic repeated cells from three rounded Diag5 sample means. They establish the dominant primary for those inputs. The extracted Windows CLI also converted the original V0.8 reference and all four V0.10 camera slots to both linear modes. LibRaw decoded all ten DNGs. No chart calibration was performed.

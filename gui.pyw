@@ -51,7 +51,7 @@ class Window:
 
     def run(self):
         if not self.source.get().strip():
-            self.status.set('Choose a completed RAW0001.BIN file first.')
+            self.status.set('Choose a completed RAW slot BIN file first.')
             return
         source = Path(self.source.get())
         output = Path(self.destination.get()) if self.destination.get() else source.parent

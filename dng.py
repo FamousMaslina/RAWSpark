@@ -5,8 +5,8 @@ from struct import pack
 import numpy as np
 
 
-VERSION = "V0.1"
-BUILD = "0001"
+VERSION = "V0.1.1"
+BUILD = "0003"
 SOFTWARE = f"RAWSpark {VERSION} Build {BUILD}"
 PACKAGE = f"RAWSpark-{VERSION}-b{BUILD}"
 CROP = (8, 3, 1600, 1200)

@@ -39,7 +39,7 @@ def convert(source: Path, destination: Path | None = None, mode: str = DEFAULT):
 def main():
     parser = argparse.ArgumentParser(description=f'{SOFTWARE} | Olympus C-2 EXR1 to linear DNG')
     parser.add_argument('--version', action='version', version=SOFTWARE)
-    parser.add_argument('source', type=Path, help='local copy of a completed RAW0001.BIN')
+    parser.add_argument('source', type=Path, help='local copy of a completed RAW slot BIN')
     parser.add_argument('-o', '--output', type=Path, help='output directory (default: beside input)')
     parser.add_argument('-m', '--mode', choices=MODES, default=DEFAULT,
                         help='default: both. Color reconstruction is experimental.')
