@@ -5,8 +5,8 @@ from struct import pack
 import numpy as np
 
 
-VERSION = "V0.1.1"
-BUILD = "0003"
+VERSION = "V0.1.2"
+BUILD = "0004"
 SOFTWARE = f"RAWSpark {VERSION} Build {BUILD}"
 PACKAGE = f"RAWSpark-{VERSION}-b{BUILD}"
 CROP = (8, 3, 1600, 1200)
@@ -73,7 +73,9 @@ def _exif(capture):
     if 0 < value <= 20000:
         n, d = (value, 10) if shutter >> 31 else (10, value)
         tags[33434] = _tag(RATIONAL, n, d)
-    if capture.aperture in (28, 56, 91):
+    # Keep the raw Olympus value. V0.11 displays the nominal f/9.1 stop
+    # while the C-2 can report 90/10 in both EXR1 and the camera JPEG.
+    if capture.aperture in (28, 56, 90, 91):
         tags[33437] = _tag(RATIONAL, capture.aperture, 10)
     return tags
 

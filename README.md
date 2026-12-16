@@ -1,17 +1,17 @@
 # RAWSpark for the Olympus C-2
 
-**Tested with real Olympus C-2 captures from EXSpark Core V0.10 and V0.8.** RAWSpark V0.1.1 Build 0003 converts any of the four completed 10-bit CMYG slots into grayscale or experimental color 16-bit linear DNGs.
+**RAWSpark V0.1.2 Build 0004 adds [EXSpark Core V0.11](https://github.com/FamousMaslina/EXSpark/releases/tag/fw-v2.4-core-v0.11) support.** Convert any completed Olympus C-2 RAW slot into a 16-bit grayscale or experimental color linear DNG. The Windows app and CLI also accept captures from Core V0.8 and V0.10.
 
-The four-slot update supports [EXSpark Firmware V2.3 Build 3 and Core V0.10](https://github.com/FamousMaslina/EXSpark/releases/tag/fw-v2.3-build3-core-v0.10). Manual ISO and the Exposure OSD were used together on the C-2. The converter reads the BIN directly. ISO comes from the matching JPEG and stays unset in the DNG because EXR1 does not record it.
+The f/9.1 stop in EXSpark can appear as **f/9.0** in the camera files. This update preserves the aperture recorded in the RAW header, including code 90. Shutter time is carried into the DNG as well. Keep the matching JPEG for ISO and capture time, which EXR1 omits.
 
 > [!WARNING]
 > **Taking another photo after RAW slot 4 may overwrite a RAW file.** Back up all BIN files and matching JPEGs before shooting again or flushing slots.
 
-[**Download V0.1.1 Build 0003 for Windows x64**](https://github.com/FamousMaslina/RAWSpark/releases/download/V0.1.1-b0003/RAWSpark-V0.1.1-b0003.zip) | [Release and checksums](https://github.com/FamousMaslina/RAWSpark/releases/tag/V0.1.1-b0003) | [Run from source](DEVELOPMENT.md)
+[**Download V0.1.2 Build 0004 for Windows x64**](https://github.com/FamousMaslina/RAWSpark/releases/download/V0.1.2-b0004/RAWSpark-V0.1.2-b0004.zip) | [Release and checksums](https://github.com/FamousMaslina/RAWSpark/releases/tag/V0.1.2-b0004) | [Run from source](DEVELOPMENT.md)
 
 ## One exposure, four views
 
-An Olympus C-2 photographed a Fujifilm FinePix, a box of instax mini film and a Canon PowerShot A620 at **ISO 400, 1/25 s, f/2.8**, flash off. The JPEG is `P1010012.JPG`. The two unedited previews come directly from the [RAWSpark V0.1.1](https://github.com/FamousMaslina/RAWSpark/releases/tag/V0.1.1-b0003) DNGs made from `RAW0003.BIN`. The final image is the color conversion edited in Lightroom Classic 12.3.
+An Olympus C-2 photographed a Fujifilm FinePix, a box of instax mini film and a Canon PowerShot A620 at **ISO 400, 1/25 s, f/2.8**, flash off. The JPEG is `P1010012.JPG`. This earlier Core V0.10 example includes two unedited previews from the [RAWSpark V0.1.2](https://github.com/FamousMaslina/RAWSpark/releases/tag/V0.1.2-b0004) DNGs made from `RAW0003.BIN`. The final image is the color conversion edited in Lightroom Classic 12.3.
 
 | 1. Olympus JPEG | 2. Grayscale RAW, unedited |
 | :---: | :---: |
@@ -19,7 +19,7 @@ An Olympus C-2 photographed a Fujifilm FinePix, a box of instax mini film and a 
 | **3. Color RAW, unedited** | **4. Color RAW, edited in Lightroom** |
 | <img src="examples/RAW0003-color.png" alt="Unedited color DNG preview" width="360"> | <img src="examples/RAW0003-lightroom.jpg" alt="Lightroom edit of the color DNG" width="360"> |
 
-Download the original conversions to compare at full resolution. [Grayscale DNG](https://github.com/FamousMaslina/RAWSpark/releases/download/V0.1.1-b0003/RAW0003-grayscale.dng) | [Color DNG](https://github.com/FamousMaslina/RAWSpark/releases/download/V0.1.1-b0003/RAW0003-color.dng)
+Download the original conversions to compare at full resolution. [Grayscale DNG](https://github.com/FamousMaslina/RAWSpark/releases/download/V0.1.2-b0004/RAW0003-grayscale.dng) | [Color DNG](https://github.com/FamousMaslina/RAWSpark/releases/download/V0.1.2-b0004/RAW0003-color.dng)
 
 ## One exposure, two DNGs
 
@@ -34,7 +34,7 @@ Look at the stickers near the lower right of the keyboard. In grayscale, their b
 
 ## Windows x64
 
-Extract the entire `RAWSpark-V0.1.1-b0003.zip` archive. Keep `_internal` beside both executables. No Python installation is needed.
+Extract the entire `RAWSpark-V0.1.2-b0004.zip` archive. Keep `_internal` beside both executables. No Python installation is needed.
 
 1. Copy a completed **RAW0001.BIN** through **RAW0004.BIN** to a new folder on the PC. Keep the original and its camera JPEG.
 2. Open **RAWSpark.exe**. Select the local BIN and an output folder.
@@ -72,4 +72,6 @@ The DNG includes a 320 × 240 preview, a raw image digest and shutter and apertu
 
 ## Validation
 
-RAWSpark checks the EXR1 layout, the Core body CRC, the header CRC and the payload CRC. This build accepts Core V0.8 (`6DDA2F53`) and V0.10 (`A2369616`). It rejects blank and flushed slots. Eight regression tests passed. The packaged CLI converted all four new captures and the original V0.8 frame in both modes. LibRaw decoded all ten DNGs.
+RAWSpark checks the layout, Core body CRC, header CRC and payload CRC. The supported Core identifiers are V0.8 (`6DDA2F53`), V0.10 (`A2369616`) and V0.11 (`656C5BC7`). Empty and flushed slots are rejected.
+
+Nine regression tests passed. The packaged CLI was checked with five physical C-2 captures from V0.8 and V0.10 and four synthetic V0.11 cases, including a frame written by the emulated Core. LibRaw decoded all 18 DNGs. [Build and test details](DEVELOPMENT.md)

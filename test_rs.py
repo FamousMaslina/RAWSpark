@@ -90,6 +90,29 @@ class TestRS(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'flushed'):
             capture.read_capture(path)
 
+    def test_core_011(self):
+        data = bytearray(self.source.read_bytes())
+        expected = capture.read_capture(self.source).mosaic
+        for slot, aperture, shutter, time in [
+            (1, 28, 5000, (10, 5000)), (2, 56, 20, (10, 20)),
+            (3, 90, 0x8000000A, (10, 10)), (4, 91, 0x80000028, (40, 10))
+        ]:
+            with self.subTest(slot=slot):
+                struct.pack_into('>I', data, 4, slot)
+                struct.pack_into('>4I', data, 48, shutter, aperture, 15, 0x656C5BC7)
+                struct.pack_into('>I', data, 508, zlib.crc32(data[:508]))
+                path = self.out / f'RAW000{slot}.BIN'
+                path.write_bytes(data)
+                np.testing.assert_array_equal(capture.read_capture(path).mosaic, expected)
+                for output in rs.convert(path, self.out):
+                    with tifffile.TiffFile(output) as image:
+                        tags = image.pages[0].tags
+                        self.assertEqual(tags[305].value, 'RAWSpark V0.1.2 Build 0004')
+                        exif = tags[34665].value
+                        self.assertEqual(exif['ExposureTime'], time)
+                        self.assertEqual(exif['FNumber'], (aperture, 10))
+                        self.assertNotIn('ISOSpeedRatings', exif)
+
     def test_invalid_inputs(self):
         path = self.out / 'test.bin'
         original = self.source.read_bytes()

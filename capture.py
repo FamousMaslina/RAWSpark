@@ -1,4 +1,4 @@
-"""Read completed EXSpark Core V0.8 and V0.10 EXR1 slots and reconstruct linear images."""
+"""Read completed EXSpark Core V0.8, V0.10 and V0.11 EXR1 slots and reconstruct linear images."""
 from dataclasses import dataclass
 from pathlib import Path
 import struct
@@ -10,7 +10,7 @@ import numpy as np
 WIDTH, HEIGHT, STRIDE = 1616, 1203, 2048
 LAYOUT = (0x010AE800, 602, 0x011DD800, 601, STRIDE, WIDTH, 10, 0x9365C)
 CORE_CRC = 0x6DDA2F53
-SUPPORTED_CORE_CRCS = {CORE_CRC: "V0.8", 0xA2369616: "V0.10"}
+SUPPORTED_CORE_CRCS = {CORE_CRC: "V0.8", 0xA2369616: "V0.10", 0x656C5BC7: "V0.11"}
 SIZE = 512 + STRIDE * HEIGHT
 
 
@@ -38,7 +38,7 @@ def read_capture(path: Path) -> Capture:
     if not header[1] or any(header[16:127]) or header[2] != SIZE - 512 or header[4:12] != LAYOUT:
         raise ValueError('Invalid or unsupported EXR1 layout.')
     if header[15] not in SUPPORTED_CORE_CRCS:
-        raise ValueError('Unsupported Core. Use EXSpark Core V0.8 or V0.10 captures.')
+        raise ValueError('Unsupported Core. Use EXSpark Core V0.8, V0.10 or V0.11 captures.')
     payload = memoryview(data)[512:]
     if header[3] != zlib.crc32(payload):
         raise ValueError('RAW payload CRC mismatch. Check the original file.')
