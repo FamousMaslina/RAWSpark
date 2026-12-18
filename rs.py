@@ -3,29 +3,23 @@ import argparse
 from pathlib import Path
 import sys
 
-from capture import read_capture, reconstruct
+import cmyg
+from capture import SIZE, decode_capture, reconstruct
 from dng import SOFTWARE, encode
+from original import archive, recover
 
-MODES = ('grayscale', 'color', 'both')
+MODES = ('grayscale', 'color', 'both', 'cmyg', 'calibrated', 'all')
 DEFAULT = 'both'
 
 
-def convert(source: Path, destination: Path | None = None, mode: str = DEFAULT):
-    if mode not in MODES:
-        raise ValueError('Choose grayscale, color or both.')
-    capture = read_capture(source)
-    destination = destination or source.parent
-    kinds = MODES[:2] if mode == 'both' else (mode,)
-    paths = [destination / f'{source.stem}-{kind}.dng' for kind in kinds]
+def _write(paths, contents):
     for path in paths:
         if path.exists():
             raise FileExistsError(f'{path.name} already exists. Choose another folder.')
-    destination.mkdir(parents=True, exist_ok=True)
-    light, rgb = reconstruct(capture.mosaic, color='color' in kinds)
+    paths[0].parent.mkdir(parents=True, exist_ok=True)
     created = []
     try:
-        for path, kind in zip(paths, kinds):
-            data = encode(capture, light if kind == 'grayscale' else rgb)
+        for path, data in zip(paths, contents, strict=True):
             with path.open('xb') as f:
                 created.append(path)
                 f.write(data)
@@ -36,16 +30,70 @@ def convert(source: Path, destination: Path | None = None, mode: str = DEFAULT):
     return paths
 
 
+def extract(source: Path, destination: Path | None = None):
+    output = (destination or source.parent) / f'{source.stem}-original.BIN'
+    return _write([output], [recover(source)])
+
+
+def convert(source: Path, destination: Path | None = None, mode: str = DEFAULT,
+            *, bayer_copy=False, embed_original=False):
+    if mode not in MODES:
+        raise ValueError('Unknown DNG mode.')
+    if mode == 'cmyg' and bayer_copy:
+        raise ValueError('Bayer copies require a linear output. Choose all or disable Bayer.')
+    with source.open('rb') as f:
+        data = f.read(SIZE + 1)
+    capture = decode_capture(data)
+    destination = destination or source.parent
+    kinds = {'both': ('grayscale', 'color'),
+             'all': ('grayscale', 'color', 'calibrated', 'cmyg')}.get(mode, (mode,))
+    outputs = [(kind, False) for kind in kinds]
+    if bayer_copy:
+        outputs.extend((kind, True) for kind in kinds if kind != 'cmyg')
+    paths = [destination / f"{source.stem}-{kind}{'-bayer' if bayer else ''}.dng"
+             for kind, bayer in outputs]
+
+    def contents():
+        original = (source.name, archive(data)) if embed_original else None
+        images = {}
+        if 'color' in kinds or 'grayscale' in kinds:
+            images['grayscale'], images['color'] = reconstruct(capture.mosaic, color='color' in kinds)
+        if 'calibrated' in kinds or 'cmyg' in kinds:
+            images['calibrated'] = images['cmyg'] = cmyg.render(capture.mosaic)
+        for kind, bayer in outputs:
+            yield encode(capture, images[kind], native=kind == 'cmyg', calibrated=kind == 'calibrated',
+                         bayer=bayer, original=original)
+
+    return _write(paths, contents())
+
+
 def main():
-    parser = argparse.ArgumentParser(description=f'{SOFTWARE} | Olympus C-2 EXR1 to linear DNG')
+    parser = argparse.ArgumentParser(description=f'{SOFTWARE} | Olympus C-2 EXR1 to native CMYG or linear DNG')
     parser.add_argument('--version', action='version', version=SOFTWARE)
-    parser.add_argument('source', type=Path, help='local copy of a completed RAW slot BIN')
+    parser.add_argument('source', type=Path, help='completed EXR1 BIN, or DNG for extraction')
     parser.add_argument('-o', '--output', type=Path, help='output directory (default: beside input)')
-    parser.add_argument('-m', '--mode', choices=MODES, default=DEFAULT,
-                        help='default: both. Color reconstruction is experimental.')
+    parser.add_argument('-m', '--mode', choices=MODES,
+                        help='both (default) writes grayscale and Natural Color. cmyg preserves the '
+                             'sensor mosaic. calibrated writes Olympus Color. all writes all four.')
+    parser.add_argument('--bayer-copy', action='store_true',
+                        help='also write experimental RGGB copies of linear files')
+    parser.add_argument('--embed-original', action='store_true',
+                        help='include the complete recoverable source BIN in each DNG')
+    parser.add_argument('--extract-original', action='store_true',
+                        help='restore an embedded BIN from a RAWSpark DNG')
     args = parser.parse_args()
+    if args.extract_original and (args.mode or args.bayer_copy or args.embed_original):
+        parser.error('Use --extract-original with only the source and output folder.')
     try:
-        for path in convert(args.source, args.output, args.mode):
+        if args.extract_original:
+            paths = extract(args.source, args.output)
+        else:
+            if args.mode in ('cmyg', 'all'):
+                print('Native CMYG is experimental. Avoid opening the CMYG file in darktable 5.6.2.',
+                      file=sys.stderr)
+            paths = convert(args.source, args.output, args.mode or DEFAULT,
+                            bayer_copy=args.bayer_copy, embed_original=args.embed_original)
+        for path in paths:
             print(path)
     except (OSError, ValueError) as error:
         print(f'RAWSpark: {error}', file=sys.stderr)

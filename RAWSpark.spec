@@ -6,7 +6,7 @@ from PyInstaller.utils.win32 import versioninfo as vi
 sys.path.insert(0, SPECPATH)
 from dng import BUILD, PACKAGE, SOFTWARE, VERSION
 
-version_num = tuple(map(int, VERSION[1:].split('.')))
+version_num = tuple(map(int, VERSION[1:].split('-')[0].split('.')))
 version_num += (0,) * (3 - len(version_num)) + (int(BUILD),)
 
 

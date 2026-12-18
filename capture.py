@@ -1,4 +1,4 @@
-"""Read completed EXSpark Core V0.8, V0.10 and V0.11 EXR1 slots and reconstruct linear images."""
+"""Validate Olympus C-2 EXR1 captures and reconstruct linear images."""
 from dataclasses import dataclass
 from pathlib import Path
 import struct
@@ -23,7 +23,10 @@ class Capture:
 
 def read_capture(path: Path) -> Capture:
     with path.open('rb') as f:
-        data = f.read(SIZE + 1)
+        return decode_capture(f.read(SIZE + 1))
+
+
+def decode_capture(data: bytes) -> Capture:
     if len(data) != SIZE:
         raise ValueError(f'Expected a {SIZE:,}-byte EXSpark RAW capture.')
     header = struct.unpack_from('>128I', data)
@@ -32,7 +35,7 @@ def read_capture(path: Path) -> Capture:
     if data[:4] == b'EXF1':
         raise ValueError('This slot was flushed. Select a completed RAW capture.')
     if data[:4] != b'EXR1':
-        raise ValueError('Missing EXR1 header. Select a complete RAW slot BIN.')
+        raise ValueError('Missing EXR1 header. Select a completed RAW slot BIN.')
     if header[127] != zlib.crc32(data[:508]):
         raise ValueError('RAW header CRC mismatch.')
     if not header[1] or any(header[16:127]) or header[2] != SIZE - 512 or header[4:12] != LAYOUT:
@@ -73,7 +76,7 @@ def _plane(mosaic, y, x):
 
 
 def _components(ye, cy, gr, mg):
-    # Adapted from the C-2 statistics transform in docs/27_CMYG_FILTER_ORDER.md.
+    # Adapted from the C-2 firmware color statistics transform.
     m = mg - gr / 8
     s = m + ye + cy + gr
     d1 = m + ye - gr - cy

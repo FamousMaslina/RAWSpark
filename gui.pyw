@@ -3,7 +3,7 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import filedialog, ttk
 
-from rs import DEFAULT, MODES, SOFTWARE, convert
+from rs import DEFAULT, MODES, SOFTWARE, convert, extract
 
 
 class Window:
@@ -12,7 +12,9 @@ class Window:
         self.source = tk.StringVar()
         self.destination = tk.StringVar()
         self.mode = tk.StringVar(value=DEFAULT)
-        self.status = tk.StringVar(value='Choose a local EXSpark RAW capture. Color is experimental.')
+        self.bayer = tk.BooleanVar(value=False)
+        self.embed = tk.BooleanVar(value=False)
+        self.status = tk.StringVar(value='Both saves grayscale and color. Choose Native CMYG for the sensor mosaic.')
 
         frame = ttk.Frame(root, padding=14)
         frame.pack(fill='both', expand=True)
@@ -25,15 +27,37 @@ class Window:
                 row=row, column=1, padx=8, pady=4, sticky='ew')
             ttk.Button(frame, text='Browse…', command=action).grid(row=row, column=2)
         ttk.Label(frame, text='DNG mode').grid(row=2, column=0, sticky='w')
-        choices = ttk.Frame(frame)
-        choices.grid(row=2, column=1, sticky='w', padx=8, pady=10)
-        for option in MODES:
-            ttk.Radiobutton(choices, text=option.title(), variable=self.mode,
-                            value=option).pack(side='left', padx=(0, 12))
+        names = ('Grayscale', 'Natural Color', 'Both · Grayscale and Natural Color', 'Native CMYG · Experimental',
+                 'Olympus Color · Calibrated RGB', 'All four DNGs')
+        choices = ttk.Combobox(frame, values=names, state='readonly')
+        choices.current(MODES.index(DEFAULT))
+        choices.grid(row=2, column=1, sticky='ew', padx=8, pady=10)
+        ttk.Checkbutton(frame, text='Embed the complete original BIN in each DNG', variable=self.embed).grid(
+            row=3, column=0, columnspan=2, sticky='w')
+        bayer = ttk.Checkbutton(frame, text='Add experimental Bayer copies of linear files',
+                                variable=self.bayer)
+        bayer.grid(row=4, column=0, columnspan=2, sticky='w')
+
+        def select_mode(event):
+            mode = MODES[choices.current()]
+            self.mode.set(mode)
+            if mode == 'cmyg':
+                self.bayer.set(False)
+            bayer.state(['disabled'] if mode == 'cmyg' else ['!disabled'])
+            self.status.set({
+                'cmyg': 'Avoid Native CMYG in darktable 5.6.2. Use a linear mode for darktable or RawTherapee.',
+                'calibrated': 'Experimental C-2 JPEG match with a fixed white point. Warm casts are possible.',
+                'all': 'Includes Native CMYG. Avoid opening the CMYG file in darktable 5.6.2.',
+                'color': 'The original RAWSpark color rendering with automatic white balance.',
+                'grayscale': 'A single luminance channel reconstructed from all four sensor filters.',
+            }.get(mode, 'Both saves grayscale and Natural Color.'))
+
+        choices.bind('<<ComboboxSelected>>', select_mode)
         self.button = ttk.Button(frame, text='Convert', command=self.run)
-        self.button.grid(row=2, column=2)
+        self.button.grid(row=2, column=2, sticky='ew')
+        ttk.Button(frame, text='Extract BIN…', command=self.restore).grid(row=3, column=2)
         ttk.Label(frame, textvariable=self.status, wraplength=460).grid(
-            row=3, column=0, columnspan=3, sticky='w', pady=(5, 0))
+            row=5, column=0, columnspan=3, sticky='w', pady=(5, 0))
         root.bind('<Return>', lambda e: self.run())
 
     def browse_source(self):
@@ -49,9 +73,20 @@ class Window:
         if folder:
             self.destination.set(folder)
 
+    def restore(self):
+        path = filedialog.askopenfilename(title='Extract original from RAWSpark DNG',
+                                          filetypes=[('DNG', '*.dng *.DNG')])
+        if path:
+            output = Path(self.destination.get()) if self.destination.get() else Path(path).parent
+            try:
+                saved, = extract(Path(path), output)
+                self.status.set(f'Restored {saved}')
+            except (OSError, ValueError) as error:
+                self.status.set(str(error))
+
     def run(self):
         if not self.source.get().strip():
-            self.status.set('Choose a completed RAW slot BIN file first.')
+            self.status.set('Choose a completed EXR1 BIN file first.')
             return
         source = Path(self.source.get())
         output = Path(self.destination.get()) if self.destination.get() else source.parent
@@ -60,8 +95,12 @@ class Window:
         self.status.set('Converting…')
         self.button.update_idletasks()
         try:
-            files = convert(source, output, self.mode.get())
-            self.status.set('Saved ' + ' and '.join(path.name for path in files))
+            files = convert(source, output, self.mode.get(),
+                            bayer_copy=self.bayer.get(), embed_original=self.embed.get())
+            message = 'Saved ' + ', '.join(path.name for path in files)
+            if self.mode.get() in ('cmyg', 'all'):
+                message += '\nAvoid opening the CMYG file in darktable 5.6.2.'
+            self.status.set(message)
         except (OSError, ValueError) as error:
             self.status.set(str(error))
         finally:

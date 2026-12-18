@@ -13,11 +13,13 @@ import rawpy
 import tifffile
 
 import capture
+import cmyg
 import dng
 import rs
 
 
 HERE = Path(__file__).resolve().parent
+EXAMPLES = HERE / 'examples'
 REFERENCE = os.getenv('RS_RAW01')
 SHA = '73abdf6f2dbf6489549ea215010e3bb847ee8864135e2b2a1502b90f98a0909d'
 
@@ -34,7 +36,7 @@ def fixture():
 
 class TestRS(unittest.TestCase):
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory(dir=HERE)
+        tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.out = Path(tmp.name)
         self.source = self.out / 'RAW0001.BIN'
@@ -50,14 +52,14 @@ class TestRS(unittest.TestCase):
             values = np.frombuffer(pgm.split(b'1023\n', 1)[1], '>u2')
             np.testing.assert_array_equal(frame.mosaic[i::2].ravel(), values)
         for path in rs.convert(BIN, self.out):
-            with tifffile.TiffFile(path) as new, tifffile.TiffFile(HERE / 'examples' / path.name) as old:
+            with tifffile.TiffFile(path) as new, tifffile.TiffFile(EXAMPLES / path.name) as old:
                 np.testing.assert_allclose(new.pages[0].pages[0].asarray(),
                                            old.pages[0].pages[0].asarray(), atol=1)
         self.assertEqual(hashlib.sha256(BIN.read_bytes()).hexdigest(), SHA)
 
     def test_examples(self):
         for kind, channels in [('grayscale', 1), ('color', 3)]:
-            path = HERE / 'examples' / f'RAW0001-{kind}.dng'
+            path = EXAMPLES / f'RAW0001-{kind}.dng'
             with rawpy.imread(str(path)) as raw:
                 self.assertEqual(raw.num_colors, channels)
                 self.assertEqual(raw.raw_image.shape[:2], (1203, 1616))
@@ -74,28 +76,95 @@ class TestRS(unittest.TestCase):
         gray, rgb = capture.reconstruct(np.zeros((8, 8)))
         self.assertFalse(gray.any() or rgb.any())
 
-    def test_core_010(self):
+    def test_native_mosaic(self):
+        data = bytearray(self.source.read_bytes())
+        # Make field A, field B and the last row distinct. Keep nonzero row tails.
+        data[512:517] = b'\x11\x55\x77\x11\xaa'
+        data[1233408:1233413] = b'\x99\x55\x77\x11\x08'
+        data[512 + 601 * 2048] = 241
+        struct.pack_into('>I', data, 12, zlib.crc32(data[512:]))
+        struct.pack_into('>I', data, 508, zlib.crc32(data[:508]))
+        self.source.write_bytes(data)
+        expected = capture.read_capture(self.source).mosaic
+        path, = rs.convert(self.source, self.out, 'cmyg', embed_original=True)
+        self.assertEqual(path.name, 'RAW0001-cmyg.dng')
+        with tifffile.TiffFile(path) as f:
+            main = f.pages[0]
+            self.assertEqual(main.tags[305].value, dng.SOFTWARE)
+            self.assertEqual(main.tags[50721].value[::2], cmyg.MATRIX)
+            self.assertEqual(main.tags[50728].value[::2], cmyg.NEUTRAL)
+            self.assertEqual(main.tags[50778].value, 21)
+            self.assertEqual(main.tags[50730].value, (0, 1))
+            self.assertEqual(main.tags[50972].value, hashlib.md5(expected.astype('<u2').tobytes(),
+                                                               usedforsecurity=False).digest())
+            raw = main.pages[0]
+            self.assertEqual((raw.photometric, raw.bitspersample, raw.samplesperpixel), (32803, 16, 1))
+            self.assertEqual(raw.tags[33421].value, (2, 2))
+            self.assertEqual(bytes(raw.tags[33422].value), bytes((5, 3, 1, 4)))
+            self.assertEqual(bytes(raw.tags[50710].value), bytes((1, 4, 3, 5)))
+            self.assertEqual(raw.tags[50717].value, 1023)
+            self.assertEqual(raw.tags[50719].value, (8, 3))
+            self.assertEqual(raw.tags[50720].value, (1600, 1200))
+            np.testing.assert_array_equal(raw.asarray(), expected)
+        with rawpy.imread(str(path)) as raw:
+            self.assertEqual(raw.num_colors, 4)
+            self.assertEqual(bytes(raw.color_desc[k] for k in raw.raw_pattern.flat), b'YCGM')
+            np.testing.assert_array_equal(raw.raw_image, expected)
+        recovered, = rs.extract(path)
+        self.assertEqual(recovered.read_bytes(), data)
+
+    def test_calibrated(self):
+        for i, sample in enumerate(((467, 69, 160, 459), (349, 315, 331, 145),
+                                    (99, 584, 115, 345), (317.88, 339.71, 248.13, 266.67))):
+            tile = np.array(sample).reshape(2, 2)
+            rgb = cmyg.render(np.tile(tile, (8, 8)))
+            if i < 3:
+                self.assertTrue((rgb.argmax(axis=2) == i).all())
+            else:
+                self.assertLess(float(np.ptp(rgb)), 1e-5)
+        self.assertFalse(cmyg.render(np.zeros((8, 8))).any())
+        path, = rs.convert(self.source, self.out, 'calibrated')
+        with tifffile.TiffFile(path) as f:
+            raw = f.pages[0].pages[0]
+            self.assertEqual(raw.photometric, 34892)
+            expected = np.clip(cmyg.render(capture.read_capture(self.source).mosaic) / 2, 0, 1)
+            np.testing.assert_array_equal(raw.asarray(), np.rint(expected * 65535).astype('uint16'))
+
+    def test_modes(self):
+        with self.assertRaises(ValueError):
+            rs.convert(self.source, self.out, 'cmyg', bayer_copy=True)
+        paths = rs.convert(self.source, self.out, 'all', bayer_copy=True)
+        self.assertEqual(len(paths), 7)
+        self.assertEqual(sum('cmyg' in p.name for p in paths), 1)
+        for kind in ('cmyg', 'calibrated'):
+            only, = rs.convert(self.source, self.out / 'single', kind)
+            self.assertEqual(only.read_bytes(), (self.out / only.name).read_bytes())
+
+    def test_later_cores(self):
         data = bytearray(self.source.read_bytes())
         expected = capture.read_capture(self.source).mosaic
-        struct.pack_into('>I', data, 60, 0xA2369616)
-        for n in range(1, 5):
-            struct.pack_into('>I', data, 4, n)
+        for crc in (0xA2369616, 0x656C5BC7):
+            struct.pack_into('>4I', data, 48, 0x8000000a, 90, 15, crc)
             struct.pack_into('>I', data, 508, zlib.crc32(data[:508]))
-            path = self.out / f'RAW000{n}.BIN'
-            path.write_bytes(data)
-            np.testing.assert_array_equal(capture.read_capture(path).mosaic, expected)
+            self.source.write_bytes(data)
+            path, = rs.convert(self.source, self.out / str(crc), 'cmyg')
+            with tifffile.TiffFile(path) as f:
+                exif = f.pages[0].tags[34665].value
+                self.assertEqual(exif['ExposureTime'], (10, 10))
+                self.assertEqual(exif['FNumber'], (90, 10))
+                self.assertNotIn('ISOSpeedRatings', exif)
+                np.testing.assert_array_equal(f.pages[0].pages[0].asarray(), expected)
         data[:4] = b'EXF1'
-        struct.pack_into('>I', data, 508, zlib.crc32(data[:508]))
-        path.write_bytes(data)
+        self.source.write_bytes(data)
         with self.assertRaisesRegex(ValueError, 'flushed'):
-            capture.read_capture(path)
+            rs.convert(self.source, self.out, 'cmyg')
 
-    def test_core_011(self):
+    def test_core_011_slots(self):
         data = bytearray(self.source.read_bytes())
         expected = capture.read_capture(self.source).mosaic
         for slot, aperture, shutter, time in [
-            (1, 28, 5000, (10, 5000)), (2, 56, 20, (10, 20)),
-            (3, 90, 0x8000000A, (10, 10)), (4, 91, 0x80000028, (40, 10))
+            (1, 28, 800, (10, 800)), (2, 56, 20, (10, 20)),
+            (3, 90, 0x8000000a, (10, 10)), (4, 91, 0x80000028, (40, 10))
         ]:
             with self.subTest(slot=slot):
                 struct.pack_into('>I', data, 4, slot)
@@ -104,14 +173,13 @@ class TestRS(unittest.TestCase):
                 path = self.out / f'RAW000{slot}.BIN'
                 path.write_bytes(data)
                 np.testing.assert_array_equal(capture.read_capture(path).mosaic, expected)
-                for output in rs.convert(path, self.out):
+                for output in rs.convert(path, self.out, 'all'):
                     with tifffile.TiffFile(output) as image:
                         tags = image.pages[0].tags
-                        self.assertEqual(tags[305].value, 'RAWSpark V0.1.2 Build 0004')
-                        exif = tags[34665].value
-                        self.assertEqual(exif['ExposureTime'], time)
-                        self.assertEqual(exif['FNumber'], (aperture, 10))
-                        self.assertNotIn('ISOSpeedRatings', exif)
+                        self.assertEqual(tags[305].value, dng.SOFTWARE)
+                        self.assertEqual(tags[34665].value['ExposureTime'], time)
+                        self.assertEqual(tags[34665].value['FNumber'], (aperture, 10))
+                        self.assertNotIn('ISOSpeedRatings', tags[34665].value)
 
     def test_invalid_inputs(self):
         path = self.out / 'test.bin'
@@ -142,6 +210,45 @@ class TestRS(unittest.TestCase):
             rs.convert(self.source, self.out)
         self.assertEqual(path.read_bytes(), b'keep')
         self.assertFalse((self.out / 'RAW0001-grayscale.dng').exists())
+
+    def test_optional_bayer(self):
+        linear = rs.convert(self.source, self.out / 'default')
+        extra = rs.convert(self.source, self.out / 'extra', bayer_copy=True)
+        self.assertEqual(len(extra), 4)
+        for standard, unchanged, copy in zip(linear, extra[:2], extra[2:], strict=True):
+            self.assertEqual(standard.read_bytes(), unchanged.read_bytes())
+            self.assertTrue(copy.name.endswith('-bayer.dng'))
+            with tifffile.TiffFile(copy) as f, tifffile.TiffFile(standard) as main:
+                self.assertNotIn(50828, f.pages[0].tags)
+                raw = f.pages[0].pages[0]
+                self.assertEqual(raw.photometric, 32803)
+                self.assertEqual(raw.tags[33421].value, (2, 2))
+                self.assertEqual(bytes(raw.tags[33422].value), bytes([0, 1, 1, 2]))
+                pixels = raw.asarray()
+                self.assertEqual(pixels.shape, (1200, 1600))
+                crop = main.pages[0].pages[0].asarray()[3:1203, 8:1608]
+                for y, x, c in ((0, 0, 0), (0, 1, 1), (1, 0, 1), (1, 1, 2)):
+                    plane = crop if crop.ndim == 2 else crop[:, :, c]
+                    np.testing.assert_array_equal(pixels[y::2, x::2], plane[y::2, x::2])
+            with rawpy.imread(str(copy)) as r:
+                np.testing.assert_array_equal(r.raw_image, pixels)
+                self.assertEqual(bytes(r.color_desc[i] for i in r.raw_pattern.flat), b'RGGB')
+
+    def test_original(self):
+        for path in rs.convert(self.source, self.out, bayer_copy=True, embed_original=True):
+            restored, = rs.extract(path)
+            self.assertEqual(restored.read_bytes(), self.source.read_bytes())
+            with self.assertRaises(FileExistsError):
+                rs.extract(path)
+        with tifffile.TiffFile(path) as f:
+            at = f.pages[0].tags[50828].valueoffset
+        data = bytearray(path.read_bytes())
+        data[at + 333] ^= 1
+        path.write_bytes(data)
+        with self.assertRaisesRegex(ValueError, 'digest'):
+            rs.extract(path, self.out / 'bad')
+        with self.assertRaisesRegex(ValueError, 'No verified original'):
+            rs.extract(EXAMPLES / 'RAW0001-color.dng', self.out)
 
     def test_failure_during_both(self):
         with patch.object(rs, 'encode', side_effect=[b'first', OSError('disk full')]):
