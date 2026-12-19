@@ -143,7 +143,7 @@ class TestRS(unittest.TestCase):
     def test_later_cores(self):
         data = bytearray(self.source.read_bytes())
         expected = capture.read_capture(self.source).mosaic
-        for crc in (0xA2369616, 0x656C5BC7, 0x3D4569EF):
+        for crc in (0xA2369616, 0x656C5BC7, 0x3D4569EF, 0xDDFE7DA8):
             struct.pack_into('>4I', data, 48, 0x8000000a, 90, 15, crc)
             struct.pack_into('>I', data, 508, zlib.crc32(data[:508]))
             self.source.write_bytes(data)
@@ -181,6 +181,37 @@ class TestRS(unittest.TestCase):
                         self.assertEqual(tags[34665].value['FNumber'], (28, 10))
                     recovered, = rs.extract(path)
                     self.assertEqual(recovered.read_bytes(), data)
+
+    def test_core_101_defaults_and_recovery(self):
+        data = bytearray(self.source.read_bytes())
+        expected = capture.decode_capture(data).mosaic
+        self.assertEqual(capture.SUPPORTED_CORE_CRCS[0xDDFE7DA8], 'V1.0.1')
+        struct.pack_into('>I', data, 60, 0xDDFE7DA8)
+        struct.pack_into('>I', data, 508, zlib.crc32(data[:508]))
+        self.source.write_bytes(data)
+        np.testing.assert_array_equal(capture.read_capture(self.source).mosaic, expected)
+        paths = rs.convert(self.source, self.out, embed_original=True)
+        self.assertEqual({p.stem for p in paths}, {'RAW0001-color', 'RAW0001-grayscale'})
+        for path in paths:
+            with tifffile.TiffFile(path) as image:
+                self.assertEqual(image.pages[0].tags[305].value, dng.SOFTWARE)
+            recovered, = rs.extract(path)
+            self.assertEqual(recovered.read_bytes(), data)
+
+    def test_core_101_validation(self):
+        data = bytearray(self.source.read_bytes())
+        struct.pack_into('>I', data, 60, 0xDDFE7DA8)
+        with self.assertRaisesRegex(ValueError, 'header CRC'):
+            capture.decode_capture(data)
+        struct.pack_into('>I', data, 508, zlib.crc32(data[:508]))
+        data[512] ^= 1
+        with self.assertRaisesRegex(ValueError, 'payload CRC'):
+            capture.decode_capture(data)
+        data[512] ^= 1
+        data[63] ^= 1
+        struct.pack_into('>I', data, 508, zlib.crc32(data[:508]))
+        with self.assertRaisesRegex(ValueError, r'Unsupported Core.*V1\.0\.1'):
+            capture.decode_capture(data)
 
     def test_core_10_checks(self):
         data = bytearray(self.source.read_bytes())
