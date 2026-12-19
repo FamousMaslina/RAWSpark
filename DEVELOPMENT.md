@@ -1,4 +1,4 @@
-# Building and checking RAWSpark V0.2
+# Building and checking RAWSpark V0.2.1
 
 Python 3.10+ and NumPy run the CLI. The desktop app also needs Tk. Run from the repository root.
 
@@ -10,7 +10,7 @@ python rs.py --help
 
 ## Windows x64
 
-Build 0006 uses Python 3.13.17 with Tk, NumPy 2.5.5 and PyInstaller 6.22.3. Use a fresh output directory and keep the shared runtime and applicable license notices with the executables.
+Build 0007 uses Python 3.13.17 with Tk, NumPy 2.5.5 and PyInstaller 6.22.3. Use a fresh output directory and keep the shared runtime and applicable license notices with the executables.
 
 ```powershell
 python -m pip install numpy==2.5.5 pyinstaller==6.22.3
@@ -35,7 +35,9 @@ python -B test_rs.py -v
 
 For the camera reference test set `RS_RAW01` to the directory holding the [first camera capture](https://github.com/FamousMaslina/EXSpark/blob/main/versions/fw-v2.2-build1-core-v0.8/evidence/camera.json) as `RAW0001.BIN` and the EXSpark extractor's `decoded/A.pgm` and `decoded/B.pgm`. These inputs are external. Only that test is skipped when the variable is unset.
 
-All 14 tests passed with the reference present. They cover EXR1 checks, all four Core V0.11 slots, aperture values including 90, invalid and flushed files, no-overwrite behavior, output cleanup, native samples, channel order, color targets, Bayer copies and BIN recovery. V0.11 validation uses synthetic inputs. Physical captures came from V0.8 and V0.10.
+All 16 tests passed with the reference present. They cover EXR1 checks, all four Core V0.11 slots, aperture values including 90, invalid and flushed files, no-overwrite behavior, output cleanup, native samples, channel order, color targets, Bayer copies and BIN recovery. V0.11 validation uses synthetic inputs. Core V1.0 uses the same EXR1 layout and identifies itself with body CRC `3D4569EF`. Its tests cover default exports, shutter metadata, lossless BIN recovery, corrupted headers and payloads, and an unknown Core with a well-formed header.
+
+The Windows package was checked on seven physical C-2 captures from V0.8, V0.10 and V1.0, plus four synthetic V0.11 inputs. Each produced seven DNGs including the optional Bayer copies. The native output retained every measured sample. LibRaw decoded all 77 files and each embedded BIN matched the input byte for byte.
 
 ## Research credit for V0.2+
 

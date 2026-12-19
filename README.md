@@ -1,15 +1,15 @@
 # RAWSpark for the Olympus C-2
 
-**RAWSpark V0.2 Build 0006** can save all 1,944,048 measured samples from an Olympus C-2 / D-230 in a native four-color DNG. Choose Natural Color for the familiar V0.1.2 rendering or try Olympus Color for a closer match to the camera JPEG. Optional BIN embedding lets you recover the complete source file from a RAWSpark DNG.
+**RAWSpark V0.2.1 Build 0007** adds support for [EXSpark Firmware V3.0 + Core V1.0](https://github.com/FamousMaslina/EXSpark/releases/tag/fw-v3.0-core-v1.0). Both new RAW captures from a physical Olympus C-2 decoded successfully. The tested camera displays RC2-V1.0.
 
-Supports completed EXR1 captures from [EXSpark Firmware V2.4 with Core V0.11](https://github.com/FamousMaslina/EXSpark/releases/tag/fw-v2.4-core-v0.11), plus Core V0.10 and V0.8. No camera update is needed to convert an existing supported file.
+Open a completed EXR1 file to export Natural Color and Grayscale DNGs. Olympus Color and Native CMYG remain optional. V0.11, V0.10 and V0.8 captures still work.
 
 > [!WARNING]
 > **Taking another photo after RAW slot 4 may overwrite a RAW file.** Back up the BIN files and matching JPEGs before shooting again or flushing slots.
 >
 > **Avoid opening Native CMYG in darktable 5.6.2.** Its command-line exporter crashed on a native test file. Choose a linear mode for darktable or RawTherapee. Native CMYG is experimental and off by default.
 
-[**Download V0.2 Build 0006 for Windows x64**](https://github.com/FamousMaslina/RAWSpark/releases/download/V0.2-b0006/RAWSpark-V0.2-b0006.zip) · [Release and checksums](https://github.com/FamousMaslina/RAWSpark/releases/tag/V0.2-b0006) · [Run from source](https://github.com/FamousMaslina/RAWSpark/blob/V0.2-b0006/DEVELOPMENT.md)
+[**Download V0.2.1 Build 0007 for Windows x64**](https://github.com/FamousMaslina/RAWSpark/releases/download/V0.2.1-b0007/RAWSpark-V0.2.1-b0007.zip) · [Release and checksums](https://github.com/FamousMaslina/RAWSpark/releases/tag/V0.2.1-b0007) · [Run from source](https://github.com/FamousMaslina/RAWSpark/blob/V0.2.1-b0007/DEVELOPMENT.md)
 
 ## Choose an output
 
@@ -59,6 +59,7 @@ Omit `--output` to save beside the source. Existing files are never replaced. Re
 
 | EXSpark Core | Body CRC | Validation |
 |---|---|---|
+| V1.0 | `3D4569EF` | Two captures from a physical C-2, 1/25 s and 1/60 s at f/2.8 |
 | V0.11 | `656C5BC7` | Four synthetic files, including one written by the emulated Core |
 | V0.10 | `A2369616` | Four C-2 captures |
 | V0.8 | `6DDA2F53` | One C-2 capture |
@@ -69,7 +70,7 @@ RAWSpark checks the file size, EXR1 header, field layout, Core identifier and bo
 
 The V0.2 experimental build opened all four outputs from one photo in Lightroom Classic 12.3 Library at 1600 × 1200. Develop, export and AI Denoise remain unverified there. Adobe DNG Converter 19.0 preserved the raw values of all four release examples. RawTherapee 5.13 exported native files with a green cast and a different crop. RawTherapee and darktable both exported Olympus Color successfully in the experimental tests.
 
-Natural Color and Grayscale retain the V0.1.2 processing. The new profile uses a fixed white estimate and can look too warm. The field order and suggested crop remain provisional. See [processing and tests](https://github.com/FamousMaslina/RAWSpark/blob/V0.2-b0006/DEVELOPMENT.md) and [earlier examples](https://github.com/FamousMaslina/RAWSpark/tree/V0.2-b0006/examples).
+Natural Color and Grayscale retain the V0.1.2 processing. The new profile uses a fixed white estimate and can look too warm. The field order and suggested crop remain provisional. See [processing and tests](https://github.com/FamousMaslina/RAWSpark/blob/V0.2.1-b0007/DEVELOPMENT.md) and [earlier examples](https://github.com/FamousMaslina/RAWSpark/tree/V0.2-b0006/examples).
 
 ## Research credit for V0.2+
 

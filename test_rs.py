@@ -143,7 +143,7 @@ class TestRS(unittest.TestCase):
     def test_later_cores(self):
         data = bytearray(self.source.read_bytes())
         expected = capture.read_capture(self.source).mosaic
-        for crc in (0xA2369616, 0x656C5BC7):
+        for crc in (0xA2369616, 0x656C5BC7, 0x3D4569EF):
             struct.pack_into('>4I', data, 48, 0x8000000a, 90, 15, crc)
             struct.pack_into('>I', data, 508, zlib.crc32(data[:508]))
             self.source.write_bytes(data)
@@ -158,6 +158,44 @@ class TestRS(unittest.TestCase):
         self.source.write_bytes(data)
         with self.assertRaisesRegex(ValueError, 'flushed'):
             rs.convert(self.source, self.out, 'cmyg')
+
+    def test_core_10_round_trip(self):
+        # Two metering values observed on the C-2. Use synthetic sensor data.
+        original = self.source.read_bytes()
+        expected = capture.decode_capture(original).mosaic
+        self.assertEqual(capture.SUPPORTED_CORE_CRCS[0x3D4569EF], 'V1.0')
+        for shutter in (250, 600):
+            with self.subTest(shutter=shutter):
+                data = bytearray(original)
+                struct.pack_into('>4I', data, 48, shutter, 28, 15, 0x3D4569EF)
+                struct.pack_into('>I', data, 508, zlib.crc32(data[:508]))
+                self.source.write_bytes(data)
+                np.testing.assert_array_equal(capture.read_capture(self.source).mosaic, expected)
+                paths = rs.convert(self.source, self.out / str(shutter), embed_original=True)
+                self.assertEqual({p.stem for p in paths}, {'RAW0001-color', 'RAW0001-grayscale'})
+                for path in paths:
+                    with tifffile.TiffFile(path) as image:
+                        tags = image.pages[0].tags
+                        self.assertEqual(tags[305].value, dng.SOFTWARE)
+                        self.assertEqual(tags[34665].value['ExposureTime'], (10, shutter))
+                        self.assertEqual(tags[34665].value['FNumber'], (28, 10))
+                    recovered, = rs.extract(path)
+                    self.assertEqual(recovered.read_bytes(), data)
+
+    def test_core_10_checks(self):
+        data = bytearray(self.source.read_bytes())
+        struct.pack_into('>I', data, 60, 0x3D4569EF)
+        with self.assertRaisesRegex(ValueError, 'header CRC'):
+            capture.decode_capture(data)
+        struct.pack_into('>I', data, 508, zlib.crc32(data[:508]))
+        data[-1] ^= 1
+        with self.assertRaisesRegex(ValueError, 'payload CRC'):
+            capture.decode_capture(data)
+        data[-1] ^= 1
+        data[63] ^= 1
+        struct.pack_into('>I', data, 508, zlib.crc32(data[:508]))
+        with self.assertRaisesRegex(ValueError, 'Unsupported Core.*V1.0'):
+            capture.decode_capture(data)
 
     def test_core_011_slots(self):
         data = bytearray(self.source.read_bytes())

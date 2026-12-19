@@ -10,7 +10,12 @@ import numpy as np
 WIDTH, HEIGHT, STRIDE = 1616, 1203, 2048
 LAYOUT = (0x010AE800, 602, 0x011DD800, 601, STRIDE, WIDTH, 10, 0x9365C)
 CORE_CRC = 0x6DDA2F53
-SUPPORTED_CORE_CRCS = {CORE_CRC: "V0.8", 0xA2369616: "V0.10", 0x656C5BC7: "V0.11"}
+SUPPORTED_CORE_CRCS = {
+    CORE_CRC: "V0.8",
+    0xA2369616: "V0.10",
+    0x656C5BC7: "V0.11",
+    0x3D4569EF: "V1.0",  # Firmware V3.0, displayed as RC2 on the camera
+}
 SIZE = 512 + STRIDE * HEIGHT
 
 
@@ -41,7 +46,8 @@ def decode_capture(data: bytes) -> Capture:
     if not header[1] or any(header[16:127]) or header[2] != SIZE - 512 or header[4:12] != LAYOUT:
         raise ValueError('Invalid or unsupported EXR1 layout.')
     if header[15] not in SUPPORTED_CORE_CRCS:
-        raise ValueError('Unsupported Core. Use EXSpark Core V0.8, V0.10 or V0.11 captures.')
+        supported = ', '.join(SUPPORTED_CORE_CRCS.values())
+        raise ValueError(f'Unsupported Core. Supported EXSpark Core versions are {supported}.')
     payload = memoryview(data)[512:]
     if header[3] != zlib.crc32(payload):
         raise ValueError('RAW payload CRC mismatch. Check the original file.')
