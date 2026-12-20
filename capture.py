@@ -14,8 +14,11 @@ SUPPORTED_CORE_CRCS = {
     CORE_CRC: "V0.8",
     0xA2369616: "V0.10",
     0x656C5BC7: "V0.11",
-    0xDDFE7DA8: "V1.0.1",
     0x3D4569EF: "V1.0",  # Firmware V3.0, displayed as RC2 on the camera
+    0xDDFE7DA8: "V1.0.1",
+    0x416C70A4: "V1.1",  # Original and film-processed EXR1 slots share this ID.
+    0x1824A57D: "V1.1-Build2",
+    0x56989334: "V1.1-Build3",
 }
 SIZE = 512 + STRIDE * HEIGHT
 

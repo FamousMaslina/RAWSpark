@@ -143,7 +143,7 @@ class TestRS(unittest.TestCase):
     def test_later_cores(self):
         data = bytearray(self.source.read_bytes())
         expected = capture.read_capture(self.source).mosaic
-        for crc in (0xA2369616, 0x656C5BC7, 0x3D4569EF, 0xDDFE7DA8):
+        for crc in (0xA2369616, 0x656C5BC7, 0x3D4569EF, 0xDDFE7DA8, 0x416C70A4, 0x1824A57D, 0x56989334):
             struct.pack_into('>4I', data, 48, 0x8000000a, 90, 15, crc)
             struct.pack_into('>I', data, 508, zlib.crc32(data[:508]))
             self.source.write_bytes(data)
@@ -211,6 +211,71 @@ class TestRS(unittest.TestCase):
         data[63] ^= 1
         struct.pack_into('>I', data, 508, zlib.crc32(data[:508]))
         with self.assertRaisesRegex(ValueError, r'Unsupported Core.*V1\.0\.1'):
+            capture.decode_capture(data)
+
+    def test_core_1_1_paired_slots(self):
+        # A film edit is already in the stored samples. The producer ID and
+        # slot name alone cannot tell a reader whether a recipe ran.
+        self.assertEqual(capture.SUPPORTED_CORE_CRCS[0x416C70A4], 'V1.1')
+        for slot, codes in [(1, (0, 1, 2, 3)), (2, (1000, 975, 17, 422))]:
+            with self.subTest(slot=slot):
+                data = bytearray(fixture())
+                struct.pack_into('>I', data, 4, 500 + slot)
+                struct.pack_into('>I', data, 60, 0x416C70A4)
+                group = sum(value << (30 - 10 * i) for i, value in enumerate(codes))
+                # Last sample of this group straddles the writer's 1024-byte boundary.
+                for row in (0, 601, 602, 1202):
+                    start = 512 + 2048 * row + 1020
+                    data[start:start+5] = group.to_bytes(5, 'big')
+                struct.pack_into('>I', data, 12, zlib.crc32(data[512:]))
+                struct.pack_into('>I', data, 508, zlib.crc32(data[:508]))
+                source = self.out / f'RAW{slot:04d}.BIN'
+                source.write_bytes(data)
+                native, = rs.convert(source, self.out, 'cmyg', embed_original=True)
+                with tifffile.TiffFile(native) as image:
+                    pixels = image.pages[0].pages[0].asarray()
+                    for y in (0, 1202, 1, 1201):
+                        np.testing.assert_array_equal(pixels[y, 816:820], codes)
+                restored, = rs.extract(native)
+                self.assertEqual(restored.read_bytes(), data)
+
+    def test_core_1_1_build3(self):
+        self.assertEqual(capture.SUPPORTED_CORE_CRCS[0x56989334], 'V1.1-Build3')
+        data = bytearray(fixture())
+        prior = capture.decode_capture(data).mosaic
+        struct.pack_into('>I', data, 60, 0x56989334)
+        with self.assertRaisesRegex(ValueError, 'header CRC'):
+            capture.decode_capture(data)
+        struct.pack_into('>I', data, 508, zlib.crc32(data[:508]))
+        np.testing.assert_array_equal(capture.decode_capture(data).mosaic, prior)
+        data[-1] ^= 1
+        with self.assertRaisesRegex(ValueError, 'payload CRC'):
+            capture.decode_capture(data)
+
+    def test_core_1_1_build2(self):
+        self.assertEqual(capture.SUPPORTED_CORE_CRCS[0x1824A57D], 'V1.1-Build2')
+        data = bytearray(fixture())
+        prior = capture.decode_capture(data).mosaic
+        struct.pack_into('>I', data, 60, 0x1824A57D)
+        struct.pack_into('>I', data, 508, zlib.crc32(data[:508]))
+        np.testing.assert_array_equal(capture.decode_capture(data).mosaic, prior)
+        data[-1] ^= 1
+        with self.assertRaisesRegex(ValueError, 'payload CRC'):
+            capture.decode_capture(data)
+
+    def test_core_1_1_validation(self):
+        data = bytearray(fixture())
+        struct.pack_into('>I', data, 60, 0x416C70A4)
+        with self.assertRaisesRegex(ValueError, 'header CRC'):
+            capture.decode_capture(data)
+        struct.pack_into('>I', data, 508, zlib.crc32(data[:508]))
+        data[-1] ^= 1
+        with self.assertRaisesRegex(ValueError, 'payload CRC'):
+            capture.decode_capture(data)
+        data[-1] ^= 1
+        data[63] ^= 1
+        struct.pack_into('>I', data, 508, zlib.crc32(data[:508]))
+        with self.assertRaisesRegex(ValueError, r'Unsupported Core.*V1\.1'):
             capture.decode_capture(data)
 
     def test_core_10_checks(self):

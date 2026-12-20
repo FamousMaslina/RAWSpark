@@ -1,4 +1,4 @@
-# Building and checking RAWSpark V0.2.2
+# Building and checking RAWSpark V0.2.5
 
 Python 3.10+ and NumPy run the CLI. The desktop app also needs Tk. Run from the repository root.
 
@@ -10,7 +10,7 @@ python rs.py --help
 
 ## Windows x64
 
-Build 0008 uses Python 3.13.17 with Tk, NumPy 2.5.5 and PyInstaller 6.22.3. Use a fresh output directory and keep the shared runtime and applicable license notices with the executables.
+Build 0011 uses Python 3.13.17 with Tk, NumPy 2.5.5 and PyInstaller 6.22.3. Use a fresh output directory and keep the shared runtime and applicable license notices with the executables.
 
 ```powershell
 python -m pip install numpy==2.5.5 pyinstaller==6.22.3
@@ -35,11 +35,11 @@ python -B test_rs.py -v
 
 For the camera reference test set `RS_RAW01` to the directory holding the [first camera capture](https://github.com/FamousMaslina/EXSpark/blob/main/versions/fw-v2.2-build1-core-v0.8/evidence/camera.json) as `RAW0001.BIN` and the EXSpark extractor's `decoded/A.pgm` and `decoded/B.pgm`. These inputs are external. Only that test is skipped when the variable is unset.
 
-All 18 tests passed with the reference present. They cover EXR1 checks, all four Core V0.11 slots, aperture values including 90, invalid and flushed files, no-overwrite behavior, output cleanup, native samples, channel order, color targets, Bayer copies and BIN recovery. V0.11 validation uses synthetic inputs. Core V1.0 uses the same EXR1 layout and identifies itself with body CRC `3D4569EF`. Its tests cover default exports, shutter metadata, lossless BIN recovery, corrupted headers and payloads, and an unknown Core with a well-formed header.
+All 20 tests passed with the reference present. They cover EXR1 checks, all four Core V0.11 slots, aperture values including 90, invalid and flushed files, no-overwrite behavior, output cleanup, native samples, channel order, color targets, Bayer copies and BIN recovery.
 
-The Windows package was checked on seven physical C-2 captures from V0.8, V0.10 and V1.0, plus four synthetic V0.11 inputs and one EXR1 file written by Core V1.0.1 using synthetic sensor data in emulation. Each produced seven DNGs including the optional Bayer copies. The native output retained every measured sample. LibRaw decoded all 84 files and each embedded BIN matched the input byte for byte.
+Core V1.1-Build3 uses producer ID `56989334` for standard and Histogram saves. Core V1.1-Build2 uses producer ID `1824A57D`. Core V1.1 identifies its completed slots with body CRC `416C70A4` in header word 15. The reader retains the previous layout, file length, header and payload CRC checks and accepts only known producer IDs. Earlier Cores applied the optional Film recipe before serialization. Build3 saves the original samples only. The two slot tests use different sample values across the 1,024-byte writer boundary in both fields and verify exact embedded BIN recovery.
 
-Core V1.0.1 uses body CRC `DDFE7DA8`. All 77 outputs for older Core versions retained the same raw pixel values as Build 0007. The V1.0.1 comparison covered all 1,944,048 native sample values. Physical V1.0.1 capture testing remains open.
+The package validation set includes eight archived camera captures, four synthetic V0.11 files, one V1.0.1 emulated input, three V1.1 emulated inputs, one V1.1-Build2 emulated input and two V1.1-Build3 emulated inputs. The V1.1 fixtures include the direct save and both files from one paired save. Tests compare all 1,944,048 native samples per input against an independent unpacker and check the prior 84 DNG pixel arrays against Build 0008. The Build2 test uses a synthetic capture saved to slot 2 after rejecting an interrupted slot 1. Build3 fixtures exercise the saved Build2 Film preference and the Histogram toggle. The V1.1 release pair has been tested on the camera. The two Build 3 inputs in this converter suite were generated in emulation.
 
 ## Research credit for V0.2+
 
