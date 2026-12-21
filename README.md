@@ -1,17 +1,17 @@
 # RAWSpark for the Olympus C-2
 
-**RAWSpark V0.2.5 Build 0011** opens 10-bit RAW captures from [EXSpark Firmware V3.1 and Core V1.1](https://github.com/FamousMaslina/EXSpark/releases/tag/fw-v3.1-core-v1.1). The camera shows `V1.1-BUILD3` for this release. Standard RAW and RAW Histogram use the same original sensor data.
+**V0.2.6 Build 0013 is a prerelease for [EXSpark Firmware V3.2-RC1 and Core V1.2-RC1](https://github.com/FamousMaslina/EXSpark/releases/tag/fw-v3.2-rc1-core-v1.2-rc1).** It recognizes EXR1 captures from the new Core, including standard and Histogram saves. Natural Color and Grayscale remain the default DNG pair. All eight earlier Core identifiers are still supported.
 
-[**Download for Windows x64**](https://github.com/FamousMaslina/RAWSpark/releases/tag/V0.2.5-b0011) · [Supported Core versions](#capture-support) · [Build and test](DEVELOPMENT.md)
+[**Windows x64 prerelease**](https://github.com/FamousMaslina/RAWSpark/releases/tag/V0.2.6-b0013) · [Stable V0.2.5 for V1.1 Build3 and earlier](https://github.com/FamousMaslina/RAWSpark/releases/tag/V0.2.5-b0011) · [Supported Core versions](#capture-support) · [Build and test](DEVELOPMENT.md)
 
-Open a completed EXR1 file to export Natural Color and Grayscale DNGs. Olympus Color and Native CMYG remain optional. Existing captures from V1.0.1, V1.0, V0.11, V0.10, V0.8 and the earlier V1.1 test builds remain supported.
+Keep the matching Olympus JPEG for focus information. RC1 records the lens target in the JPEG MakerNote. RAWSpark reads the sensor data from the BIN. The new producer was tested with two emulated captures. A physical RC1 RAW return is still pending.
 
 > [!WARNING]
 > Back up the BIN files and matching JPEGs before flushing or reusing slots. Check each file before clearing its slot.
 >
 > **Avoid opening Native CMYG in darktable 5.6.2.** Its command-line exporter crashed on a native test file. Choose a linear mode for darktable or RawTherapee. Native CMYG is experimental and off by default.
 
-## Working with Core V1.1
+## Working with Core V1.2-RC1 and V1.1
 
 The camera saves the original samples in both standard and Histogram modes. A sequence may skip an interrupted slot. For example, the first usable capture may be RAW0002.BIN. Convert completed EXR1 files individually.
 
@@ -65,7 +65,8 @@ Omit `--output` to save beside the source. Existing files are never replaced. Re
 
 | EXSpark Core | Body CRC | Validation |
 |---|---|---|
-| **V1.1 (Build 3)** | `56989334` | Standard and Histogram captures tested in emulation |
+| **V1.2-RC1** | `26CBEA16` | Standard and Histogram saves from the emulated RC1 Core |
+| V1.1 (Build 3) | `56989334` | Standard and Histogram captures tested in emulation |
 | V1.1 Build 2 (test) | `1824A57D` | Standard EXR1 saved after skipping an interrupted slot in emulation |
 | V1.1 (first test) | `416C70A4` | Standard and paired original and film-edited EXR1 files from the emulated Core |
 | V1.0.1 | `DDFE7DA8` | One archived camera file and one synthetic capture from the emulated Core |

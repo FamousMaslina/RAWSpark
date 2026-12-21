@@ -19,6 +19,7 @@ SUPPORTED_CORE_CRCS = {
     0x416C70A4: "V1.1",  # Original and film-processed EXR1 slots share this ID.
     0x1824A57D: "V1.1-Build2",
     0x56989334: "V1.1-Build3",
+    0x26CBEA16: "V1.2-RC1",
 }
 SIZE = 512 + STRIDE * HEIGHT
 
