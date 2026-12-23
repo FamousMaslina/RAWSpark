@@ -143,7 +143,7 @@ class TestRS(unittest.TestCase):
     def test_later_cores(self):
         data = bytearray(self.source.read_bytes())
         expected = capture.read_capture(self.source).mosaic
-        for crc in (0xA2369616, 0x656C5BC7, 0x3D4569EF, 0xDDFE7DA8, 0x416C70A4, 0x1824A57D, 0x56989334, 0x26CBEA16):
+        for crc in (0xA2369616, 0x656C5BC7, 0x3D4569EF, 0xDDFE7DA8, 0x416C70A4, 0x1824A57D, 0x56989334, 0x26CBEA16, 0xC06DF66E):
             struct.pack_into('>4I', data, 48, 0x8000000a, 90, 15, crc)
             struct.pack_into('>I', data, 508, zlib.crc32(data[:508]))
             self.source.write_bytes(data)
@@ -238,6 +238,19 @@ class TestRS(unittest.TestCase):
                         np.testing.assert_array_equal(pixels[y, 816:820], codes)
                 restored, = rs.extract(native)
                 self.assertEqual(restored.read_bytes(), data)
+
+    def test_core_1_2_rc2_b3(self):
+        self.assertEqual(capture.SUPPORTED_CORE_CRCS[0xC06DF66E], 'V1.2-RC2-B3')
+        data = bytearray(fixture())
+        prior = capture.decode_capture(data).mosaic
+        struct.pack_into('>I', data, 60, 0xC06DF66E)
+        with self.assertRaisesRegex(ValueError, 'header CRC'):
+            capture.decode_capture(data)
+        struct.pack_into('>I', data, 508, zlib.crc32(data[:508]))
+        np.testing.assert_array_equal(capture.decode_capture(data).mosaic, prior)
+        data[-1] ^= 1
+        with self.assertRaisesRegex(ValueError, 'payload CRC'):
+            capture.decode_capture(data)
 
     def test_core_1_2_rc1(self):
         self.assertEqual(capture.SUPPORTED_CORE_CRCS[0x26CBEA16], 'V1.2-RC1')

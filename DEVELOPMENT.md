@@ -1,4 +1,4 @@
-# Building and checking RAWSpark V0.2.6
+# Building and checking RAWSpark V0.2.7
 
 Python 3.10+ and NumPy run the CLI. The desktop app also needs Tk. Run from the repository root.
 
@@ -10,7 +10,7 @@ python rs.py --help
 
 ## Windows x64
 
-Build 0013 uses Python 3.13.17 with Tk, NumPy 2.5.5 and PyInstaller 6.22.3. Use a fresh output directory and keep the shared runtime and applicable license notices with the executables.
+Build 0014 uses Python 3.13.17 with Tk, NumPy 2.5.5 and PyInstaller 6.22.3. Use a fresh output directory and keep the shared runtime and applicable license notices with the executables.
 
 ```powershell
 python -m pip install numpy==2.5.5 pyinstaller==6.22.3
@@ -37,9 +37,9 @@ For the camera reference test set `RS_RAW01` to the directory holding the [first
 
 All 23 tests passed with the reference present. They cover EXR1 checks, all four Core V0.11 slots, aperture values including 90, invalid and flushed files, no-overwrite behavior, output cleanup, native samples, channel order, color targets, Bayer copies and BIN recovery.
 
-Core V1.2-RC1 uses producer ID `26CBEA16`. Build 0013 adds this ID without changing the decoding or rendering algorithms. Core V1.1-Build3 uses producer ID `56989334` for standard and Histogram saves. Core V1.1-Build2 uses producer ID `1824A57D`. Core V1.1 identifies its completed slots with body CRC `416C70A4` in header word 15. The reader retains the previous layout, file length, header and payload CRC checks and accepts only known producer IDs. Earlier Cores applied the optional Film recipe before serialization. Build3 saves the original samples only. The two slot tests use different sample values across the 1,024-byte writer boundary in both fields and verify exact embedded BIN recovery.
+Core V1.2-RC2-B3 uses producer ID `C06DF66E`. Build 0014 adds this ID without changing the decoding or rendering algorithms. RC1 support (`26CBEA16`) remains available. Core V1.1-Build3 uses producer ID `56989334` for standard and Histogram saves. Core V1.1-Build2 uses producer ID `1824A57D`. Core V1.1 identifies its completed slots with body CRC `416C70A4` in header word 15. The reader retains the previous layout, file length, header and payload CRC checks and accepts only known producer IDs. Earlier Cores applied the optional Film recipe before serialization. Build3 saves the original samples only. The two slot tests use different sample values across the 1,024-byte writer boundary in both fields and verify exact embedded BIN recovery.
 
-The Windows package validation covers eight archived camera captures and thirteen emulated or synthetic inputs. These include two Core V1.2-RC1 saves, one with Histogram enabled. Each input is checked against an independent unpacker for all 1,944,048 native samples. Seven output modes per input give 147 LibRaw decode and embedded BIN recovery checks. The regression set compares 84 raw arrays and previews with Build 0008. Hardware validation of an RC1 EXR1 is pending.
+The Windows package validation covers eight archived camera captures and fifteen emulated or synthetic inputs. These include two RC2-B3 saves and two Core V1.2-RC1 saves, one with Histogram enabled. Each input is checked against an independent unpacker for all 1,944,048 native samples. Seven output modes per input give 161 LibRaw decode and embedded BIN recovery checks. The regression set compares 84 raw arrays and previews with Build 0008. Hardware validation of an RC2-B3 EXR1 is pending.
 
 ## Research credit for V0.2+
 

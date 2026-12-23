@@ -1,17 +1,17 @@
 # RAWSpark for the Olympus C-2
 
-**V0.2.6 Build 0013 is a prerelease for [EXSpark Firmware V3.2-RC1 and Core V1.2-RC1](https://github.com/FamousMaslina/EXSpark/releases/tag/fw-v3.2-rc1-core-v1.2-rc1).** It recognizes EXR1 captures from the new Core, including standard and Histogram saves. Natural Color and Grayscale remain the default DNG pair. All eight earlier Core identifiers are still supported.
+**V0.2.7 Build 0014 is a prerelease for [EXSpark Firmware V3.2-RC2 and Core V1.2-RC2-B3](https://github.com/FamousMaslina/EXSpark/releases/tag/fw-v3.2-rc2-core-v1.2-rc2-b3).** It recognizes EXR1 captures from the new Core, including standard and Histogram saves. Natural Color and Grayscale remain the default DNG pair. All nine earlier Core identifiers are still supported.
 
-[**Windows x64 prerelease**](https://github.com/FamousMaslina/RAWSpark/releases/tag/V0.2.6-b0013) · [Stable V0.2.5 for V1.1 Build3 and earlier](https://github.com/FamousMaslina/RAWSpark/releases/tag/V0.2.5-b0011) · [Supported Core versions](#capture-support) · [Build and test](DEVELOPMENT.md)
+[**Windows x64 prerelease**](https://github.com/FamousMaslina/RAWSpark/releases/tag/V0.2.7-b0014) · [Stable V0.2.5 for V1.1 Build3 and earlier](https://github.com/FamousMaslina/RAWSpark/releases/tag/V0.2.5-b0011) · [Supported Core versions](#capture-support) · [Build and test](DEVELOPMENT.md)
 
-Keep the matching Olympus JPEG for focus information. RC1 records the lens target in the JPEG MakerNote. RAWSpark reads the sensor data from the BIN. The new producer was tested with two emulated captures. A physical RC1 RAW return is still pending.
+Keep the matching Olympus JPEG for focus information. EXSpark records the lens target in the JPEG MakerNote. RAWSpark reads the sensor data from the BIN. The new producer was tested with two emulated captures. Physical RC2-B3 RAW validation is pending. The White Paper JPEG comparison shows the camera?s processing. RAWSpark does not apply the camera?s custom WB gains to the DNG.
 
 > [!WARNING]
 > Back up the BIN files and matching JPEGs before flushing or reusing slots. Check each file before clearing its slot.
 >
 > **Avoid opening Native CMYG in darktable 5.6.2.** Its command-line exporter crashed on a native test file. Choose a linear mode for darktable or RawTherapee. Native CMYG is experimental and off by default.
 
-## Working with Core V1.2-RC1 and V1.1
+## Working with Core V1.2-RC2-B3, V1.2-RC1 and V1.1
 
 The camera saves the original samples in both standard and Histogram modes. A sequence may skip an interrupted slot. For example, the first usable capture may be RAW0002.BIN. Convert completed EXR1 files individually.
 
@@ -65,6 +65,7 @@ Omit `--output` to save beside the source. Existing files are never replaced. Re
 
 | EXSpark Core | Body CRC | Validation |
 |---|---|---|
+| **V1.2-RC2-B3** | `C06DF66E` | Two emulated saves with Firmware V3.2-RC2 |
 | **V1.2-RC1** | `26CBEA16` | Standard and Histogram saves from the emulated RC1 Core |
 | V1.1 (Build 3) | `56989334` | Standard and Histogram captures tested in emulation |
 | V1.1 Build 2 (test) | `1824A57D` | Standard EXR1 saved after skipping an interrupted slot in emulation |
