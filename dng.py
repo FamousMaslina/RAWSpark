@@ -1,4 +1,4 @@
-"""Olympus C-2 native CMYG, linear and derived RGGB DNGs."""
+"""Shared DNG writer and Olympus C-2 CMYG, linear and derived RGGB modes."""
 import hashlib
 from struct import pack
 
@@ -6,8 +6,8 @@ import numpy as np
 import cmyg
 
 
-VERSION = "V0.2.7"
-BUILD = "0014"
+VERSION = "V0.3"
+BUILD = "0015"
 SOFTWARE = f"RAWSpark {VERSION} Build {BUILD}"
 PACKAGE = f"RAWSpark-{VERSION}-b{BUILD}"
 CROP = (8, 3, 1600, 1200)
@@ -171,6 +171,11 @@ def encode(capture, linear, *, bayer=False, original=None, native=False, calibra
             50719: _tag(LONG, 0, 0),
         })
 
+    return assemble(main, raw, preview, pixels, exif)
+
+
+def assemble(main, raw, preview, pixels, exif=None):
+    """Write the RGB preview and a single uncompressed raw SubIFD."""
     def directories():
         buf = bytearray(pack('<2sHI', b'II', 42, 8))
         _append_ifd(buf, main)

@@ -1,10 +1,29 @@
-# RAWSpark for the Olympus C-2
+# RAWSpark
 
-**V0.2.7 Build 0014 is a prerelease for [EXSpark Firmware V3.2-RC2 and Core V1.2-RC2-B3](https://github.com/FamousMaslina/EXSpark/releases/tag/fw-v3.2-rc2-core-v1.2-rc2-b3).** It recognizes EXR1 captures from the new Core, including standard and Histogram saves. Natural Color and Grayscale remain the default DNG pair. All nine earlier Core identifiers are still supported.
+**V0.3 Build 0015 introduces the Olympus CAMEDIA C-720 Ultra Zoom.** Open a C-720UZ `.RAW` or a C-2 / D-230 `.BIN` in the same Windows app or command line. RAWSpark preserves the original 10-bit samples in a native Bayer DNG for the C-720UZ.
 
-[**Windows x64 prerelease**](https://github.com/FamousMaslina/RAWSpark/releases/tag/V0.2.7-b0014) · [Stable V0.2.5 for V1.1 Build3 and earlier](https://github.com/FamousMaslina/RAWSpark/releases/tag/V0.2.5-b0011) · [Supported Core versions](#capture-support) · [Build and test](DEVELOPMENT.md)
+[**Download V0.3 for Windows x64**](https://github.com/FamousMaslina/RAWSpark/releases/tag/V0.3-b0015) · [Stable V0.2.5 for C-2](https://github.com/FamousMaslina/RAWSpark/releases/tag/V0.2.5-b0011) · [Build and test](DEVELOPMENT.md)
 
-Keep the matching Olympus JPEG for focus information. EXSpark records the lens target in the JPEG MakerNote. RAWSpark reads the sensor data from the BIN. The new producer was tested with two emulated captures. Physical RC2-B3 RAW validation is pending. The White Paper JPEG comparison shows the camera?s processing. RAWSpark does not apply the camera?s custom WB gains to the DNG.
+| Camera | Input | Default output |
+| --- | --- | --- |
+| [C-720 Ultra Zoom](#olympus-c-720-ultra-zoom) | EXSpark C-720UZ Firmware V0.1 · `.RAW` | One native Bayer DNG |
+| [C-2 / D-230](#olympus-c-2--d-230) | [Supported Core versions](#capture-support) · EXR1 `.BIN` | Natural Color and Grayscale DNGs |
+
+## Olympus C-720 Ultra Zoom
+
+1. Use [EXSpark C-720UZ Firmware V0.1 and its leaf trigger](https://github.com/FamousMaslina/EXSpark/releases/tag/c720uz-fw-v0.1) to take a RAW photo. Copy the completed file from SmartMedia to your computer.
+2. Extract the Windows ZIP. Keep `_internal` beside `RAWSpark.exe` and `rs.exe`. Select the `.RAW` in RAWSpark. The mode switches to **C-720UZ · Native Bayer DNG** automatically.
+3. Choose an output folder and click **Convert**. A file such as `P1010024.RAW` becomes `P1010024.dng`. Enable **Embed the original RAW or BIN** for exact recovery with **Extract original**. Always keep a separate copy of the input.
+
+The DNG stores the full 2,016 × 1,500 sensor mosaic with a suggested 1,984 × 1,488 crop. Colour, white balance, RGGB order, black level and crop are provisional. Adjust white balance in your editor. The original sensor plane is independent of the preview and rendering estimates. A Denoise run succeeded on an early DNG from this camera. Editor support varies.
+
+A headerless file cannot identify its camera or verify a checksum. Only use the C-720UZ V0.1 format. RAWSpark checks the exact length, ten-bit alignment and capture probes. A valid layout cannot rule out every damaged file. Embedded originals include all source bytes, so leave embedding off when sharing files if you want to keep those bytes private.
+
+## Olympus C-2 / D-230
+
+V0.3 keeps all ten supported EXR1 producer IDs, including [Firmware V3.2-RC2 with Core V1.2-RC2-B3](https://github.com/FamousMaslina/EXSpark/releases/tag/fw-v3.2-rc2-core-v1.2-rc2-b3). The default pair and opt-in Native CMYG warning still apply.
+
+Keep the matching Olympus JPEG for focus information. EXSpark records the lens target in the JPEG MakerNote. RAWSpark reads the sensor data from the BIN. The RC2-B3 producer was tested with two emulated captures. Physical RC2-B3 RAW validation is pending. The White Paper JPEG comparison shows the camera’s processing. RAWSpark does not apply the camera’s custom WB gains to the DNG.
 
 > [!WARNING]
 > Back up the BIN files and matching JPEGs before flushing or reusing slots. Check each file before clearing its slot.
@@ -17,7 +36,7 @@ The camera saves the original samples in both standard and Histogram modes. A se
 
 For files from early test builds, RAWSpark preserves the samples stored in each file. If you have original and edited versions, retain both. The EXR1 header has no film flag.
 
-## Choose an output
+## Choose a C-2 output
 
 Extract the complete ZIP and keep `_internal` beside `RAWSpark.exe` and `rs.exe`. Start RAWSpark, select a completed RAW0001.BIN through RAW0004.BIN on your computer, choose a new output folder and click **Convert**.
 
@@ -30,7 +49,7 @@ Extract the complete ZIP and keep `_internal` beside `RAWSpark.exe` and `rs.exe`
 | Native CMYG | `cmyg` | The measured ten-bit mosaic in 16-bit words, saved as `-cmyg.dng` |
 | All four DNGs | `all` | The three linear outputs and the experimental native mosaic |
 
-**Embed the complete original BIN** stores the header, row tails and sensor data losslessly in each file. Use **Extract BIN** on the original RAWSpark DNG to recover a verified copy. Keep the original BIN separately, since other applications can drop the embedded file on re-export. Leave embedding off when sharing a DNG if you want to keep the BIN private.
+**Embed the complete original BIN** stores the header, row tails and sensor data losslessly in each file. Use **Extract original** on the original RAWSpark DNG to recover a verified copy. Keep the original BIN separately, since other applications can drop the embedded file on re-export. Leave embedding off when sharing a DNG if you want to keep the BIN private.
 
 **Bayer copies** sample a reconstructed linear image on an RGGB grid. The C-2 uses CMYG. The copies are experimental, including for AI Denoise, and are unavailable in native-only mode.
 
@@ -49,6 +68,15 @@ Look at the white film box and silver camera bodies. Natural Color reduces the w
 Try the linear DNGs at full resolution. [Natural Color](https://github.com/FamousMaslina/RAWSpark/releases/download/V0.2-b0006/RAW0003-color.dng) · [Olympus Color](https://github.com/FamousMaslina/RAWSpark/releases/download/V0.2-b0006/RAW0003-calibrated.dng) · [Grayscale](https://github.com/FamousMaslina/RAWSpark/releases/download/V0.2-b0006/RAW0003-grayscale.dng)
 
 ## Command line
+
+C-720UZ files select native Bayer automatically. Mode selection and extra Bayer copies apply only to C-2 files.
+
+```powershell
+.\rs.exe P1010024.RAW --embed-original -o Native
+.\rs.exe Native\P1010024.dng --extract-original -o Recovered
+```
+
+C-2 examples
 
 ```powershell
 .\rs.exe RAW0003.BIN --mode both --output Linear
@@ -76,7 +104,7 @@ Omit `--output` to save beside the source. Existing files are never replaced. Re
 | V0.10 | `A2369616` | Four C-2 captures |
 | V0.8 | `6DDA2F53` | One C-2 capture |
 
-RAWSpark checks the file size, EXR1 header, field layout, Core identifier and both checksums. Blank EXB1 slots, flushed EXF1 slots and incomplete captures are rejected. The DNG carries shutter time and aperture when present, including f/9.0 for aperture code 90. EXR1 omits ISO and capture time. Keep the matching JPEG for those details.
+For the C-2, RAWSpark checks the file size, EXR1 header, field layout, Core identifier and both checksums. Blank EXB1 slots, flushed EXF1 slots and incomplete captures are rejected. The DNG carries shutter time and aperture when present, including f/9.0 for aperture code 90. EXR1 omits ISO and capture time. Keep the matching JPEG for those details.
 
 ## Editor compatibility
 

@@ -14,7 +14,7 @@ class Window:
         self.mode = tk.StringVar(value=DEFAULT)
         self.bayer = tk.BooleanVar(value=False)
         self.embed = tk.BooleanVar(value=False)
-        self.status = tk.StringVar(value='Both saves grayscale and color. Choose Native CMYG for the sensor mosaic.')
+        self.status = tk.StringVar(value='Choose a C-720UZ .RAW or a C-2 / D-230 .BIN file.')
 
         frame = ttk.Frame(root, padding=14)
         frame.pack(fill='both', expand=True)
@@ -32,7 +32,7 @@ class Window:
         choices = ttk.Combobox(frame, values=names, state='readonly')
         choices.current(MODES.index(DEFAULT))
         choices.grid(row=2, column=1, sticky='ew', padx=8, pady=10)
-        ttk.Checkbutton(frame, text='Embed the complete original BIN in each DNG', variable=self.embed).grid(
+        ttk.Checkbutton(frame, text='Embed the original RAW or BIN in each DNG', variable=self.embed).grid(
             row=3, column=0, columnspan=2, sticky='w')
         bayer = ttk.Checkbutton(frame, text='Add experimental Bayer copies of linear files',
                                 variable=self.bayer)
@@ -52,17 +52,31 @@ class Window:
                 'grayscale': 'A single luminance channel reconstructed from all four sensor filters.',
             }.get(mode, 'Both saves grayscale and Natural Color.'))
 
+        def source_changed(*_):
+            if Path(self.source.get()).suffix.lower() == '.raw':
+                choices.configure(values=('C-720UZ · Native Bayer DNG',), state='disabled')
+                choices.current(0)
+                self.bayer.set(False)
+                bayer.state(['disabled'])
+                self.status.set('C-720UZ V0.1 · 2016 × 1500 native samples. Colour and white balance are estimates.')
+            elif choices.instate(['disabled']):
+                choices.configure(values=names, state='readonly')
+                choices.current(MODES.index(self.mode.get()))
+                select_mode(None)
+
+        self.source.trace_add('write', source_changed)
         choices.bind('<<ComboboxSelected>>', select_mode)
         self.button = ttk.Button(frame, text='Convert', command=self.run)
         self.button.grid(row=2, column=2, sticky='ew')
-        ttk.Button(frame, text='Extract BIN…', command=self.restore).grid(row=3, column=2)
+        ttk.Button(frame, text='Extract original…', command=self.restore).grid(row=3, column=2)
         ttk.Label(frame, textvariable=self.status, wraplength=460).grid(
             row=5, column=0, columnspan=3, sticky='w', pady=(5, 0))
         root.bind('<Return>', lambda e: self.run())
 
     def browse_source(self):
         path = filedialog.askopenfilename(
-            title='Open EXSpark RAW', filetypes=[('EXSpark RAW', '*.bin *.BIN'), ('All files', '*')])
+            title='Open EXSpark RAW', filetypes=[('EXSpark photos', '*.raw *.RAW *.bin *.BIN'),
+                ('C-720UZ', '*.raw *.RAW'), ('C-2 / D-230', '*.bin *.BIN'), ('All files', '*')])
         if path:
             self.source.set(path)
             if not self.destination.get():
@@ -86,7 +100,7 @@ class Window:
 
     def run(self):
         if not self.source.get().strip():
-            self.status.set('Choose a completed EXR1 BIN file first.')
+            self.status.set('Choose a C-720UZ .RAW or a C-2 / D-230 .BIN file first.')
             return
         source = Path(self.source.get())
         output = Path(self.destination.get()) if self.destination.get() else source.parent
@@ -95,10 +109,11 @@ class Window:
         self.status.set('Converting…')
         self.button.update_idletasks()
         try:
-            files = convert(source, output, self.mode.get(),
+            mode = None if source.suffix.lower() == '.raw' else self.mode.get()
+            files = convert(source, output, mode,
                             bayer_copy=self.bayer.get(), embed_original=self.embed.get())
             message = 'Saved ' + ', '.join(path.name for path in files)
-            if self.mode.get() in ('cmyg', 'all'):
+            if mode in ('cmyg', 'all'):
                 message += '\nAvoid opening the CMYG file in darktable 5.6.2.'
             self.status.set(message)
         except (OSError, ValueError) as error:

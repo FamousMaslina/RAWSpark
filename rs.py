@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 
 import cmyg
+import c720uz
 from capture import SIZE, decode_capture, reconstruct
 from dng import SOFTWARE, encode
 from original import archive, recover
@@ -31,12 +32,26 @@ def _write(paths, contents):
 
 
 def extract(source: Path, destination: Path | None = None):
-    output = (destination or source.parent) / f'{source.stem}-original.BIN'
-    return _write([output], [recover(source)])
+    data = recover(source)
+    extension = 'RAW' if len(data) == c720uz.SIZE else 'BIN'
+    output = (destination or source.parent) / f'{source.stem}-original.{extension}'
+    return _write([output], [data])
 
 
-def convert(source: Path, destination: Path | None = None, mode: str = DEFAULT,
+def convert(source: Path, destination: Path | None = None, mode: str | None = None,
             *, bayer_copy=False, embed_original=False):
+    destination = destination or source.parent
+    if source.suffix.lower() == '.raw':
+        if mode is not None or bayer_copy:
+            raise ValueError('C-720UZ RAW already contains a native Bayer plane. Omit C-2 mode and Bayer options.')
+        with source.open('rb') as f:
+            data = f.read(c720uz.SIZE + 1)
+        pixels = c720uz.decode(data)
+        original = (source.name, archive(data)) if embed_original else None
+        path = destination / (source.stem + '.dng')
+        return _write([path], [c720uz.encode_native(pixels, original)])
+    if mode is None:
+        mode = DEFAULT
     if mode not in MODES:
         raise ValueError('Unknown DNG mode.')
     if mode == 'cmyg' and bayer_copy:
@@ -44,7 +59,6 @@ def convert(source: Path, destination: Path | None = None, mode: str = DEFAULT,
     with source.open('rb') as f:
         data = f.read(SIZE + 1)
     capture = decode_capture(data)
-    destination = destination or source.parent
     kinds = {'both': ('grayscale', 'color'),
              'all': ('grayscale', 'color', 'calibrated', 'cmyg')}.get(mode, (mode,))
     outputs = [(kind, False) for kind in kinds]
@@ -68,19 +82,19 @@ def convert(source: Path, destination: Path | None = None, mode: str = DEFAULT,
 
 
 def main():
-    parser = argparse.ArgumentParser(description=f'{SOFTWARE} | Olympus C-2 EXR1 to native CMYG or linear DNG')
+    parser = argparse.ArgumentParser(description=f'{SOFTWARE} | Olympus C-720UZ RAW or C-2 EXR1 to DNG')
     parser.add_argument('--version', action='version', version=SOFTWARE)
-    parser.add_argument('source', type=Path, help='completed EXR1 BIN, or DNG for extraction')
+    parser.add_argument('source', type=Path, help='C-720UZ .RAW, C-2 .BIN or DNG for extraction')
     parser.add_argument('-o', '--output', type=Path, help='output directory (default: beside input)')
     parser.add_argument('-m', '--mode', choices=MODES,
-                        help='both (default) writes grayscale and Natural Color. cmyg preserves the '
+                        help='C-2 only. both (default) writes grayscale and Natural Color. cmyg preserves the '
                              'sensor mosaic. calibrated writes Olympus Color. all writes all four.')
     parser.add_argument('--bayer-copy', action='store_true',
-                        help='also write experimental RGGB copies of linear files')
+                        help='C-2 only. Also write experimental RGGB copies of linear files')
     parser.add_argument('--embed-original', action='store_true',
-                        help='include the complete recoverable source BIN in each DNG')
+                        help='include the complete recoverable RAW or BIN in each DNG')
     parser.add_argument('--extract-original', action='store_true',
-                        help='restore an embedded BIN from a RAWSpark DNG')
+                        help='restore an embedded RAW or BIN from a RAWSpark DNG')
     args = parser.parse_args()
     if args.extract_original and (args.mode or args.bayer_copy or args.embed_original):
         parser.error('Use --extract-original with only the source and output folder.')
@@ -91,7 +105,7 @@ def main():
             if args.mode in ('cmyg', 'all'):
                 print('Native CMYG is experimental. Avoid opening the CMYG file in darktable 5.6.2.',
                       file=sys.stderr)
-            paths = convert(args.source, args.output, args.mode or DEFAULT,
+            paths = convert(args.source, args.output, args.mode,
                             bayer_copy=args.bayer_copy, embed_original=args.embed_original)
         for path in paths:
             print(path)

@@ -13,6 +13,7 @@ import rawpy
 import tifffile
 
 import capture
+import c720uz
 import cmyg
 import dng
 import rs
@@ -362,6 +363,67 @@ class TestRS(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     rs.convert(path)
                 self.assertFalse(list(self.out.glob('*.dng')))
+
+    def test_c720uz_native_and_extract(self):
+        source = self.out / 'P1010010.RaW'
+        expected = (np.arange(2016*1500) % 1024).astype('<u2').reshape(1500, 2016)
+        data = (expected << 6).tobytes()
+        source.write_bytes(data)
+        path, = rs.convert(source, embed_original=True)
+        self.assertEqual(path.name, 'P1010010.dng')
+        with tifffile.TiffFile(path) as d:
+            main = d.pages[0]
+            self.assertEqual(main.tags[305].value, dng.SOFTWARE)
+            self.assertEqual(main.tags[272].value, 'C720UZ')
+            self.assertEqual(main.asarray().shape, (372, 496, 3))
+            self.assertNotIn(34665, main.tags)
+            raw = main.pages[0]
+            self.assertEqual(raw.tags[50719].value, (16, 6))
+            self.assertEqual(raw.tags[50720].value, (1984, 1488))
+            np.testing.assert_array_equal(raw.asarray(), expected)
+        with rawpy.imread(str(path)) as r:
+            np.testing.assert_array_equal(r.raw_image, expected)
+            self.assertEqual(r.white_level, 1023)
+            self.assertEqual(bytes(r.color_desc[k] for k in r.raw_pattern.flat), b'RGGB')
+        restored, = rs.extract(path)
+        self.assertEqual(restored.name, 'P1010010-original.RAW')
+        self.assertEqual(restored.read_bytes(), data)
+        with self.assertRaises(FileExistsError):
+            rs.convert(source)
+        with self.assertRaises(FileExistsError):
+            rs.extract(path)
+
+    def test_c720uz_rejections(self):
+        p = self.out / 'shot.RAW'
+        for data in (b'', fixture(), bytes(c720uz.SIZE), bytes(c720uz.SIZE+1),
+                     b'\x01'+bytes(c720uz.SIZE-1)):
+            p.write_bytes(data)
+            with self.assertRaises(ValueError):
+                rs.convert(p)
+        for col, word in ((0, 0xe59a71c3), (504, 0xb65dc40e), (1007, 0x93f26a5b)):
+            bad = bytearray(c720uz.SIZE)
+            struct.pack_into('<I', bad, 1499*4032+col*4, word)
+            p.write_bytes(bad)
+            with self.assertRaisesRegex(ValueError, 'probe'):
+                rs.convert(p)
+        self.assertFalse(list(self.out.glob('*.dng')))
+
+    def test_c720uz_cli_and_dark_frame(self):
+        p = self.out / 'dark.RAW'
+        p.write_bytes(struct.pack('<HH', 12<<6, 14<<6) * (c720uz.SIZE//4))
+        with patch('sys.argv', ['rs', str(p)]), patch('builtins.print') as printed:
+            self.assertEqual(rs.main(), 0)
+            printed.assert_called_once_with(p.with_suffix('.dng'))
+        path = p.with_suffix('.dng')
+        with tifffile.TiffFile(path) as d:
+            self.assertNotIn(50828, d.pages[0].tags)
+            self.assertEqual(d.pages[0].asarray().max(), 0)
+        with self.assertRaises(ValueError):
+            rs.extract(path)
+        with self.assertRaises(ValueError):
+            rs.convert(p, mode='cmyg')
+        with self.assertRaises(ValueError):
+            rs.convert(p, bayer_copy=True)
 
     def test_no_overwrite(self):
         path = self.out / 'RAW0001-color.dng'
