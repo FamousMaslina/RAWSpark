@@ -24,7 +24,9 @@ A bad or blank slot does not stop the rest of the batch. Existing files are neve
 
 A completed `.RAW` file such as `P1010024.RAW` becomes `P1010024.dng`. Use **Extract original** to recover an embedded file. Keep a separate backup.
 
-The DNG stores the full 2,016 × 1,500 sensor mosaic with a suggested 1,984 × 1,488 crop. Colour, white balance, RGGB order, black level and crop are provisional. Adjust white balance in your editor. The original sensor plane is independent of the preview and rendering estimates. A Denoise run succeeded on an early DNG from this camera. Editor support varies.
+**✅ Lightroom AI Denoise** worked on a native Bayer DNG converted from a C-720UZ capture. Convert the `.RAW` in RAWSpark, then open the resulting `.dng` in Lightroom and select **Denoise**. No extra Bayer copy is needed.
+
+The DNG stores the full 2,016 × 1,500 sensor mosaic with a suggested 1,984 × 1,488 crop. Colour, white balance, RGGB order, black level and crop are provisional. Adjust white balance in your editor. The original sensor plane is independent of the preview and rendering estimates.
 
 A headerless file cannot identify its camera or verify a checksum. Only use the EXSpark C-720UZ layout, including Firmware V0.1 and V0.2. RAWSpark checks the exact length, ten-bit alignment and capture probes. A valid layout cannot rule out every damaged file. Embedded originals include all source bytes, so leave embedding off when sharing files if you want to keep those bytes private.
 
@@ -123,7 +125,7 @@ For the C-2, RAWSpark checks the file size, EXR1 header, field layout, reserved 
 
 ## Editor compatibility
 
-The V0.2 experimental build opened all four outputs from one photo in Lightroom Classic 12.3 Library at 1600 × 1200. Develop, export and AI Denoise remain unverified there. Adobe DNG Converter 19.0 preserved the raw values of all four release examples. RawTherapee 5.13 exported native files with a green cast and a different crop. RawTherapee and darktable both exported Olympus Color successfully in the experimental tests.
+**C-2 / D-230.** Lightroom Classic 12.3 Library opened all four outputs from one C-2 photo converted with the V0.2 experimental build at 1600 × 1200. Develop, export and AI Denoise remain unverified for those C-2 files. Adobe DNG Converter 19.0 preserved the raw values of all four release examples. RawTherapee 5.13 exported native files with a green cast and a different crop. RawTherapee and darktable both exported Olympus Color successfully in the experimental tests.
 
 Natural Color and Grayscale retain the V0.1.2 processing. The experimental profile uses a fixed white estimate and can look too warm. The field order and suggested crop remain provisional. See [processing and tests](DEVELOPMENT.md) and [earlier examples](https://github.com/FamousMaslina/RAWSpark/tree/V0.2-b0006/examples).
 
