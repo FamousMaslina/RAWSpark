@@ -164,7 +164,7 @@ class TestRS(unittest.TestCase):
         # Two metering values observed on the C-2. Use synthetic sensor data.
         original = self.source.read_bytes()
         expected = capture.decode_capture(original).mosaic
-        self.assertEqual(capture.SUPPORTED_CORE_CRCS[0x3D4569EF], 'V1.0')
+        self.assertEqual(capture.KNOWN_PRODUCERS[0x3D4569EF], 'V1.0')
         for shutter in (250, 600):
             with self.subTest(shutter=shutter):
                 data = bytearray(original)
@@ -186,7 +186,7 @@ class TestRS(unittest.TestCase):
     def test_core_101_defaults_and_recovery(self):
         data = bytearray(self.source.read_bytes())
         expected = capture.decode_capture(data).mosaic
-        self.assertEqual(capture.SUPPORTED_CORE_CRCS[0xDDFE7DA8], 'V1.0.1')
+        self.assertEqual(capture.KNOWN_PRODUCERS[0xDDFE7DA8], 'V1.0.1')
         struct.pack_into('>I', data, 60, 0xDDFE7DA8)
         struct.pack_into('>I', data, 508, zlib.crc32(data[:508]))
         self.source.write_bytes(data)
@@ -211,13 +211,13 @@ class TestRS(unittest.TestCase):
         data[512] ^= 1
         data[63] ^= 1
         struct.pack_into('>I', data, 508, zlib.crc32(data[:508]))
-        with self.assertRaisesRegex(ValueError, r'Unsupported Core.*V1\.0\.1'):
-            capture.decode_capture(data)
+        frame = capture.decode_capture(data)
+        self.assertEqual(frame.producer_crc, int.from_bytes(data[60:64], 'big'))
 
     def test_core_1_1_paired_slots(self):
         # A film edit is already in the stored samples. The producer ID and
         # slot name alone cannot tell a reader whether a recipe ran.
-        self.assertEqual(capture.SUPPORTED_CORE_CRCS[0x416C70A4], 'V1.1')
+        self.assertEqual(capture.KNOWN_PRODUCERS[0x416C70A4], 'V1.1')
         for slot, codes in [(1, (0, 1, 2, 3)), (2, (1000, 975, 17, 422))]:
             with self.subTest(slot=slot):
                 data = bytearray(fixture())
@@ -241,7 +241,7 @@ class TestRS(unittest.TestCase):
                 self.assertEqual(restored.read_bytes(), data)
 
     def test_core_1_2_rc2_b3(self):
-        self.assertEqual(capture.SUPPORTED_CORE_CRCS[0xC06DF66E], 'V1.2-RC2-B3')
+        self.assertEqual(capture.KNOWN_PRODUCERS[0xC06DF66E], 'V1.2-RC2-B3')
         data = bytearray(fixture())
         prior = capture.decode_capture(data).mosaic
         struct.pack_into('>I', data, 60, 0xC06DF66E)
@@ -254,7 +254,7 @@ class TestRS(unittest.TestCase):
             capture.decode_capture(data)
 
     def test_core_1_2_rc1(self):
-        self.assertEqual(capture.SUPPORTED_CORE_CRCS[0x26CBEA16], 'V1.2-RC1')
+        self.assertEqual(capture.KNOWN_PRODUCERS[0x26CBEA16], 'V1.2-RC1')
         data = bytearray(fixture())
         prior = capture.decode_capture(data).mosaic
         struct.pack_into('>I', data, 60, 0x26CBEA16)
@@ -267,7 +267,7 @@ class TestRS(unittest.TestCase):
             capture.decode_capture(data)
 
     def test_core_1_1_build3(self):
-        self.assertEqual(capture.SUPPORTED_CORE_CRCS[0x56989334], 'V1.1-Build3')
+        self.assertEqual(capture.KNOWN_PRODUCERS[0x56989334], 'V1.1-Build3')
         data = bytearray(fixture())
         prior = capture.decode_capture(data).mosaic
         struct.pack_into('>I', data, 60, 0x56989334)
@@ -280,7 +280,7 @@ class TestRS(unittest.TestCase):
             capture.decode_capture(data)
 
     def test_core_1_1_build2(self):
-        self.assertEqual(capture.SUPPORTED_CORE_CRCS[0x1824A57D], 'V1.1-Build2')
+        self.assertEqual(capture.KNOWN_PRODUCERS[0x1824A57D], 'V1.1-Build2')
         data = bytearray(fixture())
         prior = capture.decode_capture(data).mosaic
         struct.pack_into('>I', data, 60, 0x1824A57D)
@@ -302,8 +302,8 @@ class TestRS(unittest.TestCase):
         data[-1] ^= 1
         data[63] ^= 1
         struct.pack_into('>I', data, 508, zlib.crc32(data[:508]))
-        with self.assertRaisesRegex(ValueError, r'Unsupported Core.*V1\.1'):
-            capture.decode_capture(data)
+        frame = capture.decode_capture(data)
+        self.assertEqual(frame.producer_crc, int.from_bytes(data[60:64], 'big'))
 
     def test_core_10_checks(self):
         data = bytearray(self.source.read_bytes())
@@ -317,8 +317,8 @@ class TestRS(unittest.TestCase):
         data[-1] ^= 1
         data[63] ^= 1
         struct.pack_into('>I', data, 508, zlib.crc32(data[:508]))
-        with self.assertRaisesRegex(ValueError, 'Unsupported Core.*V1.0'):
-            capture.decode_capture(data)
+        frame = capture.decode_capture(data)
+        self.assertEqual(frame.producer_crc, int.from_bytes(data[60:64], 'big'))
 
     def test_core_011_slots(self):
         data = bytearray(self.source.read_bytes())
@@ -345,7 +345,7 @@ class TestRS(unittest.TestCase):
     def test_invalid_inputs(self):
         path = self.out / 'test.bin'
         original = self.source.read_bytes()
-        for change in ['short', 'blank', 'header', 'payload', 'layout', 'core']:
+        for change in ['short', 'blank', 'header', 'payload', 'layout', 'reserved']:
             with self.subTest(change=change):
                 buf = bytearray(original)
                 if change == 'short':
@@ -357,7 +357,7 @@ class TestRS(unittest.TestCase):
                 elif change == 'payload':
                     buf[-1] ^= 1
                 else:
-                    buf[16 if change == 'layout' else 60] ^= 1
+                    buf[16 if change == 'layout' else 64] ^= 1
                     struct.pack_into('>I', buf, 508, zlib.crc32(buf[:508]))
                 path.write_bytes(buf)
                 with self.assertRaises(ValueError):
@@ -424,6 +424,51 @@ class TestRS(unittest.TestCase):
             rs.convert(p, mode='cmyg')
         with self.assertRaises(ValueError):
             rs.convert(p, bayer_copy=True)
+
+    def test_version_independent_exr1(self):
+        data = bytearray(fixture())
+        expected = capture.decode_capture(data).mosaic
+        for crc in (0x891C8100, 0xFB65BF84, 0x733DEF0B, 0, 0xAABBCCDD):
+            with self.subTest(crc=hex(crc)):
+                struct.pack_into('>I', data, 60, crc)
+                struct.pack_into('>I', data, 508, zlib.crc32(data[:508]))
+                decoded = capture.decode_capture(data)
+                self.assertEqual(decoded.producer_crc, crc)
+                np.testing.assert_array_equal(expected, decoded.mosaic)
+        self.source.write_bytes(data)
+        output, = rs.convert(self.source, mode='grayscale', embed_original=True)
+        recovered, = rs.extract(output)
+        self.assertEqual(recovered.read_bytes(), data)
+        data[-1] ^= 1
+        with self.assertRaisesRegex(ValueError, 'payload CRC'):
+            capture.decode_capture(data)
+
+    def test_mixed_batch(self):
+        raw = self.out / 'second photo.RaW'
+        raw.write_bytes(struct.pack('<HH', 64, 128) * (c720uz.SIZE // 4))
+        dst = self.out / 'batch'
+        with patch('sys.argv', ['rs', str(raw), str(self.source), '--embed-original',
+                                '-m', 'grayscale', '-o', str(dst)]), patch('builtins.print'):
+            self.assertEqual(rs.main(), 0)
+        files = sorted(dst.glob('*.dng'))
+        self.assertEqual([f.name for f in files], ['RAW0001-grayscale.dng', 'second photo.dng'])
+        with patch('sys.argv', ['rs', '--extract-original', *map(str, files)]), patch('builtins.print'):
+            self.assertEqual(rs.main(), 0)
+        self.assertEqual((dst/'second photo-original.RAW').read_bytes(), raw.read_bytes())
+        self.assertEqual((dst/'RAW0001-grayscale-original.BIN').read_bytes(), self.source.read_bytes())
+
+    def test_batch_continues_after_error_and_collision(self):
+        first = self.out / 'broken.BIN'
+        first.write_bytes(b'EXR1')
+        last = self.out / 'good.bin'
+        last.write_bytes(self.source.read_bytes())
+        existing = self.out / 'RAW0001-color.dng'
+        existing.write_bytes(b'preserve')
+        with patch('sys.argv', ['rs', str(first), str(self.source), str(last)]), patch('builtins.print'):
+            self.assertEqual(rs.main(), 1)
+        self.assertEqual(existing.read_bytes(), b'preserve')
+        self.assertFalse((self.out/'RAW0001-grayscale.dng').exists())
+        self.assertEqual(len(list(self.out.glob('good-*.dng'))), 2)
 
     def test_no_overwrite(self):
         path = self.out / 'RAW0001-color.dng'

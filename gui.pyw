@@ -1,86 +1,146 @@
-"""Minimal Windows / Tk interface to RAWSpark."""
+"""Windows interface for batch conversion with RAWSpark."""
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import tkinter as tk
 from tkinter import filedialog, ttk
 
-from rs import DEFAULT, MODES, SOFTWARE, convert, extract
+from rs import DEFAULT, MODES, SOFTWARE, process
+
+NAMES = ('Grayscale', 'Natural Color', 'Both · Grayscale and Natural Color',
+         'Native CMYG · Experimental', 'Olympus Color · Calibrated RGB', 'All four DNGs')
 
 
 class Window:
     def __init__(self, root):
+        self.root = root
         root.title(SOFTWARE)
-        self.source = tk.StringVar()
+        self.files = {}
+        self.pool = None
+        self.closing = False
         self.destination = tk.StringVar()
-        self.mode = tk.StringVar(value=DEFAULT)
-        self.bayer = tk.BooleanVar(value=False)
-        self.embed = tk.BooleanVar(value=False)
-        self.status = tk.StringVar(value='Choose a C-720UZ .RAW or a C-2 / D-230 .BIN file.')
-
-        frame = ttk.Frame(root, padding=14)
+        self.bayer = tk.BooleanVar()
+        self.embed = tk.BooleanVar()
+        self.status = tk.StringVar(value='Select one or more C-2 .BIN and C-720UZ .RAW files.')
+        self.hint = tk.StringVar()
+        self.detail = tk.StringVar()
+        frame = ttk.Frame(root, padding=16)
         frame.pack(fill='both', expand=True)
         frame.columnconfigure(1, weight=1)
-        fields = [('RAW file', self.source, self.browse_source),
-                  ('Output folder', self.destination, self.browse_output)]
-        for row, (label, var, action) in enumerate(fields):
-            ttk.Label(frame, text=label).grid(row=row, column=0, sticky='w')
-            ttk.Entry(frame, textvariable=var, width=48).grid(
-                row=row, column=1, padx=8, pady=4, sticky='ew')
-            ttk.Button(frame, text='Browse…', command=action).grid(row=row, column=2)
-        ttk.Label(frame, text='DNG mode').grid(row=2, column=0, sticky='w')
-        names = ('Grayscale', 'Natural Color', 'Both · Grayscale and Natural Color', 'Native CMYG · Experimental',
-                 'Olympus Color · Calibrated RGB', 'All four DNGs')
-        choices = ttk.Combobox(frame, values=names, state='readonly')
-        choices.current(MODES.index(DEFAULT))
-        choices.grid(row=2, column=1, sticky='ew', padx=8, pady=10)
-        ttk.Checkbutton(frame, text='Embed the original RAW or BIN in each DNG', variable=self.embed).grid(
-            row=3, column=0, columnspan=2, sticky='w')
-        bayer = ttk.Checkbutton(frame, text='Add experimental Bayer copies of linear files',
-                                variable=self.bayer)
-        bayer.grid(row=4, column=0, columnspan=2, sticky='w')
+        frame.rowconfigure(1, weight=1)
+        bar = ttk.Frame(frame)
+        bar.grid(row=0, columnspan=3, sticky='ew', pady=(0, 8))
+        self.controls = []
 
-        def select_mode(event):
-            mode = MODES[choices.current()]
-            self.mode.set(mode)
-            if mode == 'cmyg':
-                self.bayer.set(False)
-            bayer.state(['disabled'] if mode == 'cmyg' else ['!disabled'])
-            self.status.set({
-                'cmyg': 'Avoid Native CMYG in darktable 5.6.2. Use a linear mode for darktable or RawTherapee.',
-                'calibrated': 'Experimental C-2 JPEG match with a fixed white point. Warm casts are possible.',
-                'all': 'Includes Native CMYG. Avoid opening the CMYG file in darktable 5.6.2.',
-                'color': 'The original RAWSpark color rendering with automatic white balance.',
-                'grayscale': 'A single luminance channel reconstructed from all four sensor filters.',
-            }.get(mode, 'Both saves grayscale and Natural Color.'))
+        def button(parent, text, cmd):
+            btn = ttk.Button(parent, text=text, command=cmd)
+            self.controls.append(btn)
+            return btn
 
-        def source_changed(*_):
-            if Path(self.source.get()).suffix.lower() == '.raw':
-                choices.configure(values=('C-720UZ · Native Bayer DNG',), state='disabled')
-                choices.current(0)
-                self.bayer.set(False)
-                bayer.state(['disabled'])
-                self.status.set('C-720UZ V0.1 · 2016 × 1500 native samples. Colour and white balance are estimates.')
-            elif choices.instate(['disabled']):
-                choices.configure(values=names, state='readonly')
-                choices.current(MODES.index(self.mode.get()))
-                select_mode(None)
+        for label, func in [('Add files…', self.browse_source), ('Remove selected', self.remove),
+                            ('Clear', self.clear), ('Extract original…', self.restore)]:
+            button(bar, label, func).pack(side='left', padx=(0, 6))
 
-        self.source.trace_add('write', source_changed)
-        choices.bind('<<ComboboxSelected>>', select_mode)
-        self.button = ttk.Button(frame, text='Convert', command=self.run)
-        self.button.grid(row=2, column=2, sticky='ew')
-        ttk.Button(frame, text='Extract original…', command=self.restore).grid(row=3, column=2)
-        ttk.Label(frame, textvariable=self.status, wraplength=460).grid(
-            row=5, column=0, columnspan=3, sticky='w', pady=(5, 0))
-        root.bind('<Return>', lambda e: self.run())
+        self.table = ttk.Treeview(frame, columns=('file', 'camera', 'result'), show='headings',
+                                  selectmode='extended', height=7)
+        for key, title, size in [('file', 'Input file', 190), ('camera', 'Camera', 95),
+                                 ('result', 'Result', 340)]:
+            self.table.heading(key, text=title, anchor='w')
+            self.table.column(key, width=size, minwidth=75, stretch=key != 'camera')
+        self.table.grid(row=1, columnspan=3, sticky='nsew', padx=(0, 18))
+        scroll = ttk.Scrollbar(frame, orient='vertical', command=self.table.yview)
+        scroll.grid(row=1, column=2, sticky='nse')
+        self.table.configure(yscrollcommand=scroll.set)
+        self.table.bind('<<TreeviewSelect>>', self.show_detail)
+        ttk.Label(frame, textvariable=self.detail, wraplength=640).grid(
+            row=2, columnspan=3, sticky='w', pady=(4, 8))
+
+        ttk.Label(frame, text='Save to').grid(row=3, sticky='w')
+        self.folder = ttk.Entry(frame, textvariable=self.destination)
+        self.folder.grid(row=3, column=1, sticky='ew', padx=8)
+        self.controls.append(self.folder)
+        button(frame, 'Browse…', self.browse_output).grid(row=3, column=2, sticky='ew')
+        ttk.Label(frame, text='Leave blank to save beside each original. Existing files are never replaced.').grid(
+            row=4, column=1, columnspan=2, sticky='w', padx=8, pady=(3, 10))
+        ttk.Label(frame, text='C-2 mode').grid(row=5, sticky='w')
+        self.mode = ttk.Combobox(frame, values=NAMES, state='readonly')
+        self.mode.current(MODES.index(DEFAULT))
+        self.mode.grid(row=5, column=1, sticky='ew', padx=8)
+        self.mode.bind('<<ComboboxSelected>>', self.options)
+        self.extra = ttk.Checkbutton(frame, text='Add experimental Bayer copies of linear C-2 files',
+                                     variable=self.bayer)
+        self.extra.grid(row=6, columnspan=3, sticky='w', pady=(8, 0))
+        embed = ttk.Checkbutton(frame, text='Embed the original RAW or BIN in each DNG', variable=self.embed)
+        embed.grid(row=7, columnspan=3, sticky='w')
+        self.controls.extend((self.mode, self.extra, embed))
+        ttk.Label(frame, textvariable=self.hint, wraplength=640).grid(
+            row=8, columnspan=3, sticky='w', pady=6)
+        self.progress = ttk.Progressbar(frame)
+        self.progress.grid(row=9, columnspan=3, sticky='ew', pady=8)
+        ttk.Label(frame, textvariable=self.status, wraplength=440).grid(
+            row=10, columnspan=2, sticky='w')
+        self.button = button(frame, 'Convert all', self.run)
+        self.button.grid(row=10, column=2, sticky='ew')
+        root.protocol('WM_DELETE_WINDOW', self.close)
+        self.options()
 
     def browse_source(self):
-        path = filedialog.askopenfilename(
-            title='Open EXSpark RAW', filetypes=[('EXSpark photos', '*.raw *.RAW *.bin *.BIN'),
-                ('C-720UZ', '*.raw *.RAW'), ('C-2 / D-230', '*.bin *.BIN'), ('All files', '*')])
-        if path:
-            self.source.set(path)
-            if not self.destination.get():
-                self.destination.set(str(Path(path).parent))
+        chosen = filedialog.askopenfilenames(
+            title='Add EXSpark photographs', filetypes=[('EXSpark photos', '*.raw *.RAW *.bin *.BIN'),
+                ('C-720UZ', '*.raw *.RAW'), ('C-2 / D-230', '*.bin *.BIN')])
+        if chosen:
+            self.add(map(Path, chosen))
+
+    def add(self, paths):
+        known = set(self.files.values())
+        for path in paths:
+            if path in known:
+                continue
+            camera = 'C-720UZ' if path.suffix.lower() == '.raw' else 'C-2'
+            item = self.table.insert('', 'end', values=(path.name, camera, 'Ready'))
+            self.files[item] = path
+            known.add(path)
+        self.changed()
+
+    def remove(self):
+        for item in self.table.selection():
+            self.table.delete(item)
+            del self.files[item]
+        self.changed()
+
+    def clear(self):
+        self.table.delete(*self.table.get_children())
+        self.files.clear()
+        self.changed()
+
+    def changed(self):
+        self.detail.set('')
+        self.progress['value'] = 0
+        self.status.set(f'{len(self.files)} files in the queue.')
+        self.options()
+
+    def show_detail(self, event=None):
+        items = self.table.selection()
+        if items and items[0] in self.files:
+            item = items[0]
+            self.detail.set(f"{self.files[item]}  ·  {self.table.set(item, 'result')}")
+        else:
+            self.detail.set('')
+
+    def options(self, event=None):
+        has_bin = any(f.suffix.lower() == '.bin' for f in self.files.values())
+        enabled = has_bin and self.pool is None
+        mode = MODES[self.mode.current()]
+        self.mode.configure(state='readonly' if enabled else 'disabled')
+        if mode == 'cmyg':
+            self.bayer.set(False)
+        self.extra.state(['!disabled'] if enabled and mode != 'cmyg' else ['disabled'])
+        self.button.state(['!disabled'] if self.files and self.pool is None else ['disabled'])
+        hint = 'C-720UZ files always produce one native Bayer DNG.'
+        if has_bin and mode in ('cmyg', 'all'):
+            hint += ' Avoid Native CMYG in darktable 5.6.2. It can crash.'
+        elif has_bin and mode == 'calibrated':
+            hint += ' Olympus Color is experimental and can look warm.'
+        self.hint.set(hint)
 
     def browse_output(self):
         folder = filedialog.askdirectory(title='Choose output folder')
@@ -91,35 +151,74 @@ class Window:
         path = filedialog.askopenfilename(title='Extract original from RAWSpark DNG',
                                           filetypes=[('DNG', '*.dng *.DNG')])
         if path:
-            output = Path(self.destination.get()) if self.destination.get() else Path(path).parent
             try:
-                saved, = extract(Path(path), output)
+                saved, = process(Path(path), self.output(), extract_original=True)
                 self.status.set(f'Restored {saved}')
             except (OSError, ValueError) as error:
                 self.status.set(str(error))
 
+    def output(self):
+        folder = self.destination.get().strip()
+        return Path(folder) if folder else None
+
     def run(self):
-        if not self.source.get().strip():
-            self.status.set('Choose a C-720UZ .RAW or a C-2 / D-230 .BIN file first.')
+        if self.pool is not None or not self.files:
             return
-        source = Path(self.source.get())
-        output = Path(self.destination.get()) if self.destination.get() else source.parent
-        self.destination.set(str(output))
-        self.button.state(['disabled'])
-        self.status.set('Converting…')
-        self.button.update_idletasks()
+        self.settings = dict(mode=MODES[self.mode.current()], bayer_copy=self.bayer.get(),
+                             embed_original=self.embed.get(), mixed=True)
+        self.dest = self.output()
+        self.pool = ThreadPoolExecutor(max_workers=1)
+        self.pending = iter(self.files.items())
+        self.failed = self.done = 0
+        self.progress.configure(value=0, maximum=len(self.files))
+        for control in self.controls:
+            control.state(['disabled'])
+        for item in self.files:
+            self.table.set(item, 'result', 'Queued')
+        self.next_file()
+
+    def next_file(self):
+        job = next(self.pending, None)
+        if self.closing or job is None:
+            self.pool.shutdown()
+            self.pool = None
+            if self.closing:
+                self.root.destroy()
+                return
+            for control in self.controls:
+                control.state(['!disabled'])
+            self.options()
+            self.status.set(f'{self.done - self.failed} succeeded, {self.failed} failed. '
+                            'Select a row for details.')
+            return
+        item, source = job
+        self.status.set(f'Converting {self.done + 1} of {len(self.files)} · {source.name}')
+        self.table.set(item, 'result', 'Converting…')
+        self.table.see(item)
+        future = self.pool.submit(process, source, self.dest, **self.settings)
+        self.root.after(40, self.finish_file, item, future)
+
+    def finish_file(self, item, future):
+        if not future.done():
+            self.root.after(40, self.finish_file, item, future)
+            return
         try:
-            mode = None if source.suffix.lower() == '.raw' else self.mode.get()
-            files = convert(source, output, mode,
-                            bayer_copy=self.bayer.get(), embed_original=self.embed.get())
-            message = 'Saved ' + ', '.join(path.name for path in files)
-            if mode in ('cmyg', 'all'):
-                message += '\nAvoid opening the CMYG file in darktable 5.6.2.'
-            self.status.set(message)
-        except (OSError, ValueError) as error:
-            self.status.set(str(error))
-        finally:
-            self.button.state(['!disabled'])
+            result = 'Saved ' + ', '.join(p.name for p in future.result())
+        except Exception as error:
+            self.failed += 1
+            result = f'Failed · {error}'
+        self.table.set(item, 'result', result)
+        self.show_detail()
+        self.done += 1
+        self.progress['value'] = self.done
+        self.next_file()
+
+    def close(self):
+        if self.pool is None:
+            self.root.destroy()
+        else:
+            self.closing = True
+            self.status.set('Finishing the current file before closing…')
 
 
 if __name__ == '__main__':

@@ -10,7 +10,9 @@ import numpy as np
 WIDTH, HEIGHT, STRIDE = 1616, 1203, 2048
 LAYOUT = (0x010AE800, 602, 0x011DD800, 601, STRIDE, WIDTH, 10, 0x9365C)
 CORE_CRC = 0x6DDA2F53
-SUPPORTED_CORE_CRCS = {
+# Reference labels only. The producer ID does not define the pixel format.
+KNOWN_PRODUCERS = {
+    0x891C8100: "V1.3",
     CORE_CRC: "V0.8",
     0xA2369616: "V0.10",
     0x656C5BC7: "V0.11",
@@ -30,6 +32,7 @@ class Capture:
     mosaic: np.ndarray
     shutter: int
     aperture: int
+    producer_crc: int = CORE_CRC
 
 
 def read_capture(path: Path) -> Capture:
@@ -51,9 +54,6 @@ def decode_capture(data: bytes) -> Capture:
         raise ValueError('RAW header CRC mismatch.')
     if not header[1] or any(header[16:127]) or header[2] != SIZE - 512 or header[4:12] != LAYOUT:
         raise ValueError('Invalid or unsupported EXR1 layout.')
-    if header[15] not in SUPPORTED_CORE_CRCS:
-        supported = ', '.join(SUPPORTED_CORE_CRCS.values())
-        raise ValueError(f'Unsupported Core. Supported EXSpark Core versions are {supported}.')
     payload = memoryview(data)[512:]
     if header[3] != zlib.crc32(payload):
         raise ValueError('RAW payload CRC mismatch. Check the original file.')
@@ -69,7 +69,7 @@ def decode_capture(data: bytes) -> Capture:
     fields[:, 3::4] = ((d & 3) << 8) | e
     mosaic = np.empty_like(fields)
     mosaic[::2], mosaic[1::2] = fields[:602], fields[602:]
-    return Capture(mosaic, header[12], header[13])
+    return Capture(mosaic, header[12], header[13], header[15])
 
 
 def _smooth(image):

@@ -1,4 +1,4 @@
-"""EXSpark C-720UZ V0.1. Preserve every site in the headerless 10-bit mosaic."""
+"""EXSpark C-720UZ. Preserve every site in the headerless 10-bit mosaic."""
 import hashlib
 
 import numpy as np
@@ -19,7 +19,7 @@ MIX = np.array([[.79, .18, .03], [.10, .82, .08], [.03, .18, .79]])
 
 def decode(data):
     if len(data) != SIZE:
-        raise ValueError(f'C-720UZ V0.1 expects exactly {SIZE:,} bytes.')
+        raise ValueError(f'C-720UZ expects exactly {SIZE:,} bytes.')
     words = np.frombuffer(data, dtype='<u2').reshape(HEIGHT, WIDTH)
     # The firmware writes three probes to every row before capture.
     checks = np.frombuffer(data, dtype='<u4').reshape(HEIGHT, WIDTH // 2)

@@ -81,10 +81,21 @@ def convert(source: Path, destination: Path | None = None, mode: str | None = No
     return _write(paths, contents())
 
 
+def process(source, destination=None, *, mode=None, bayer_copy=False,
+            embed_original=False, extract_original=False, mixed=False):
+    """Apply C-2 options only to C-2 inputs in a mixed selection."""
+    if extract_original:
+        return extract(source, destination)
+    if mixed and source.suffix.lower() == '.raw':
+        mode, bayer_copy = None, False
+    return convert(source, destination, mode, bayer_copy=bayer_copy,
+                   embed_original=embed_original)
+
+
 def main():
     parser = argparse.ArgumentParser(description=f'{SOFTWARE} | Olympus C-720UZ RAW or C-2 EXR1 to DNG')
     parser.add_argument('--version', action='version', version=SOFTWARE)
-    parser.add_argument('source', type=Path, help='C-720UZ .RAW, C-2 .BIN or DNG for extraction')
+    parser.add_argument('sources', nargs='+', type=Path, help='C-720UZ .RAW, C-2 .BIN or DNG for extraction')
     parser.add_argument('-o', '--output', type=Path, help='output directory (default: beside input)')
     parser.add_argument('-m', '--mode', choices=MODES,
                         help='C-2 only. both (default) writes grayscale and Natural Color. cmyg preserves the '
@@ -98,21 +109,24 @@ def main():
     args = parser.parse_args()
     if args.extract_original and (args.mode or args.bayer_copy or args.embed_original):
         parser.error('Use --extract-original with only the source and output folder.')
-    try:
-        if args.extract_original:
-            paths = extract(args.source, args.output)
-        else:
-            if args.mode in ('cmyg', 'all'):
-                print('Native CMYG is experimental. Avoid opening the CMYG file in darktable 5.6.2.',
-                      file=sys.stderr)
-            paths = convert(args.source, args.output, args.mode,
-                            bayer_copy=args.bayer_copy, embed_original=args.embed_original)
-        for path in paths:
-            print(path)
-    except (OSError, ValueError) as error:
-        print(f'RAWSpark: {error}', file=sys.stderr)
-        return 1
-    return 0
+    if args.mode in ('cmyg', 'all'):
+        print('Native CMYG is experimental. Avoid opening the CMYG file in darktable 5.6.2.',
+              file=sys.stderr)
+    mixed = any(p.suffix.lower() == '.bin' for p in args.sources)
+    failed = 0
+    for source in args.sources:
+        try:
+            paths = process(source, args.output, mode=args.mode, bayer_copy=args.bayer_copy,
+                            embed_original=args.embed_original, extract_original=args.extract_original,
+                            mixed=mixed)
+            for path in paths:
+                print(path)
+        except (OSError, ValueError) as error:
+            failed += 1
+            print(f'RAWSpark: {source}: {error}', file=sys.stderr)
+    if len(args.sources) > 1:
+        print(f'{len(args.sources) - failed} succeeded, {failed} failed.', file=sys.stderr)
+    return int(bool(failed))
 
 
 if __name__ == '__main__':
