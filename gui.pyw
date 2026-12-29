@@ -5,6 +5,8 @@ import tkinter as tk
 from tkinter import filedialog, ttk
 
 from rs import DEFAULT, MODES, SOFTWARE, process
+import c720uz
+import z2
 
 NAMES = ('Grayscale', 'Natural Color', 'Both · Grayscale and Natural Color',
          'Native CMYG · Experimental', 'Olympus Color · Calibrated RGB', 'All four DNGs')
@@ -20,7 +22,7 @@ class Window:
         self.destination = tk.StringVar()
         self.bayer = tk.BooleanVar()
         self.embed = tk.BooleanVar()
-        self.status = tk.StringVar(value='Select one or more C-2 .BIN and C-720UZ .RAW files.')
+        self.status = tk.StringVar(value='Select DiMAGE Z2 or C-720UZ .RAW files and C-2 .BIN files.')
         self.hint = tk.StringVar()
         self.detail = tk.StringVar()
         frame = ttk.Frame(root, padding=16)
@@ -86,7 +88,7 @@ class Window:
     def browse_source(self):
         chosen = filedialog.askopenfilenames(
             title='Add EXSpark photographs', filetypes=[('EXSpark photos', '*.raw *.RAW *.bin *.BIN'),
-                ('C-720UZ', '*.raw *.RAW'), ('C-2 / D-230', '*.bin *.BIN')])
+                ('DiMAGE Z2 and C-720UZ', '*.raw *.RAW'), ('C-2 / D-230', '*.bin *.BIN')])
         if chosen:
             self.add(map(Path, chosen))
 
@@ -95,7 +97,12 @@ class Window:
         for path in paths:
             if path in known:
                 continue
-            camera = 'C-720UZ' if path.suffix.lower() == '.raw' else 'C-2'
+            camera = 'C-2'
+            if path.suffix.lower() == '.raw':
+                try:
+                    camera = {z2.SIZE: 'DiMAGE Z2', c720uz.SIZE: 'C-720UZ'}.get(path.stat().st_size, 'RAW')
+                except OSError:
+                    camera = 'RAW'
             item = self.table.insert('', 'end', values=(path.name, camera, 'Ready'))
             self.files[item] = path
             known.add(path)
@@ -135,7 +142,7 @@ class Window:
             self.bayer.set(False)
         self.extra.state(['!disabled'] if enabled and mode != 'cmyg' else ['disabled'])
         self.button.state(['!disabled'] if self.files and self.pool is None else ['disabled'])
-        hint = 'C-720UZ files always produce one native Bayer DNG.'
+        hint = 'RAW files produce one native Bayer DNG. Z2 exposure tags transfer automatically when present.'
         if has_bin and mode in ('cmyg', 'all'):
             hint += ' Avoid Native CMYG in darktable 5.6.2. It can crash.'
         elif has_bin and mode == 'calibrated':

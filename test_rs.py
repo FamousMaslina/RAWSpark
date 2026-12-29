@@ -17,6 +17,7 @@ import c720uz
 import cmyg
 import dng
 import rs
+import z2
 
 
 HERE = Path(__file__).resolve().parent
@@ -35,7 +36,96 @@ def fixture():
     return header + struct.pack('>I', zlib.crc32(header)) + payload
 
 
+def z2_fixture(tagged=True):
+    # Generate a 12-bit ramp with distinct even and odd rows.
+    pixels = (np.arange(1710*2288, dtype=np.uint32) % 4096).astype('<u2').reshape(1710, 2288)
+    data = bytearray()
+    for parity in (0, 1):
+        x, y = pixels[parity::2].reshape(-1, 2).T
+        packed = np.stack((x >> 4, (x << 4) | (y >> 8), y), axis=1).astype('u1')
+        data.extend(packed.reshape(-1, 4)[:, ::-1].tobytes())
+        data.extend(bytes.fromhex('2de24db8')*106)
+    if tagged:
+        t = bytearray(204)
+        struct.pack_into('<2sHIH', t, 0, b'II', 42, 8, 4)
+        for i, row in enumerate([(271, 2, 15, 160), (272, 2, 10, 176),
+                                 (305, 2, 14, 188), (34665, 4, 1, 64)]):
+            struct.pack_into('<HHII', t, 10+12*i, *row)
+        struct.pack_into('<H', t, 64, 6)
+        for i, row in enumerate([(33434, 5, 1, 144), (33437, 5, 1, 152),
+                                 (34850, 3, 1, 1), (34855, 3, 1, 640),
+                                 (36864, 7, 4, 0x30333230), (41986, 3, 1, 1)]):
+            struct.pack_into('<HHII', t, 66+12*i, *row)
+        struct.pack_into('<4I16s12s16s', t, 144, 20000, 1000000, 28, 10,
+                         b'Konica Minolta', b'DiMAGE Z2', b'EXS-Z2 V1.0B3')
+        body = b'Z2Exif\0\0' + t
+        data[-424:-208] = body + struct.pack('<I', zlib.crc32(body))
+    return bytes(data), pixels
+
+
 class TestRS(unittest.TestCase):
+    def test_z2_native_exif_and_recovery(self):
+        data, pixels = z2_fixture()
+        source = self.out / 'PICT0001.RaW'
+        source.write_bytes(data)
+        path, = rs.convert(source, embed_original=True)
+        with tifffile.TiffFile(path) as t:
+            main = t.pages[0]
+            self.assertEqual(main.tags[272].value, 'DiMAGE Z2')
+            self.assertEqual(main.tags[305].value, dng.SOFTWARE)
+            exif = main.tags[34665].value
+            self.assertEqual(exif['ExposureTime'], (20000, 1000000))
+            self.assertEqual(exif['FNumber'], (28, 10))
+            self.assertEqual(exif['ISOSpeedRatings'], 640)
+            self.assertEqual(exif['ExposureMode'], 1)
+            self.assertEqual(exif['ExposureProgram'], 1)
+            self.assertEqual(main.pages[0].tags[50720].value, (2272, 1704))
+            np.testing.assert_array_equal(main.pages[0].asarray(), pixels)
+        with rawpy.imread(str(path)) as r:
+            self.assertEqual(bytes(r.color_desc[k] for k in r.raw_pattern.flat), b'BGGR')
+            np.testing.assert_array_equal(r.raw_image, pixels)
+        recovered, = rs.extract(path)
+        self.assertEqual(recovered.suffix, '.RAW')
+        self.assertEqual(recovered.read_bytes(), data)
+        with self.assertRaises(FileExistsError):
+            rs.convert(source)
+
+    def test_z2_without_exif(self):
+        data, pixels = z2_fixture(False)
+        source = self.out / 'plain.RAW'
+        source.write_bytes(data)
+        path, = rs.convert(source)
+        with tifffile.TiffFile(path) as t:
+            self.assertNotIn(34665, t.pages[0].tags)
+            self.assertNotIn(50828, t.pages[0].tags)
+            np.testing.assert_array_equal(t.pages[0].pages[0].asarray(), pixels)
+
+    def test_z2_plain_varying_fill(self):
+        data, pixels = z2_fixture(False)
+        changed = bytearray(data)
+        changed[-300] ^= 1
+        decoded, exif = z2.decode(changed)
+        self.assertEqual(exif, {})
+        np.testing.assert_array_equal(decoded, pixels)
+
+    def test_z2_invalid(self):
+        data, _ = z2_fixture()
+        for bad in [data[:-1], data+b'X', bytes(len(data)), data[:-424]+bytes(424)]:
+            with self.assertRaises(ValueError):
+                z2.decode(bad)
+        for index in (-424, -300, -209):
+            bad = bytearray(data)
+            bad[index] ^= 1
+            with self.assertRaises(ValueError):
+                z2.decode(bad)
+        # A valid checksum cannot turn a bad IFD pointer or exposure into a valid tag.
+        for pos, value in [(46+8, 4096), (102+8, 801), (148, 0), (152, 0), (126+8, 0)]:
+            bad = bytearray(data)
+            struct.pack_into('<I', bad, len(data)-416+pos, value)
+            struct.pack_into('<I', bad, len(data)-212, zlib.crc32(bad[-424:-212]))
+            with self.assertRaises(ValueError):
+                z2.decode(bad)
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

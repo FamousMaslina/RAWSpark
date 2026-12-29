@@ -5,13 +5,14 @@ import zlib
 
 from capture import SIZE, decode_capture
 import c720uz
+import z2
 
 
 BLOCK = 65536
 
 
 def _layout(size):
-    if size not in (SIZE, c720uz.SIZE):
+    if size not in (SIZE, c720uz.SIZE, z2.SIZE):
         raise ValueError('Unexpected embedded EXSpark input size.')
     count = (size + BLOCK - 1) // BLOCK
     return count, 4 * (count + 2)
@@ -54,6 +55,8 @@ def _unpack(data):
     result = b''.join(parts)
     if size == c720uz.SIZE:
         c720uz.decode(result)
+    elif size == z2.SIZE:
+        z2.decode(result)
     else:
         decode_capture(result)
     return result
@@ -83,7 +86,7 @@ def recover(path):
         if 50828 not in tags or 50973 not in tags:
             raise ValueError('No verified original in this DNG. Enable Embed original at conversion.')
         kind, size, offset = tags[50828]
-        if kind != 7 or size > max(SIZE, c720uz.SIZE) + BLOCK or tags[50973][:2] != (1, 16):
+        if kind != 7 or size > max(SIZE, c720uz.SIZE, z2.SIZE) + BLOCK or tags[50973][:2] != (1, 16):
             raise ValueError('Unexpected DNG original-file tags.')
         f.seek(offset)
         data = read(size)

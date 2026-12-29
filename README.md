@@ -1,13 +1,14 @@
 # RAWSpark
 
-**V0.4 Build 0016 · Batch conversion for the Olympus CAMEDIA C-2 / D-230 and C-720 Ultra Zoom**
+**V0.5 Build 0018 · Konica Minolta DiMAGE Z2, Olympus CAMEDIA C-2 / D-230 and C-720 Ultra Zoom**
 
-Convert a whole selection of EXSpark photographs in one pass. RAWSpark now accepts both supported capture layouts regardless of the Core version. A valid C-2 capture from an unlisted build works without a converter update.
+Convert several EXSpark captures together. DiMAGE Z2 RAWs now export as native Bayer DNGs. When the camera records exposure data, RAWSpark transfers it to standard DNG EXIF fields automatically.
 
-[**Download V0.4 for Windows x64**](https://github.com/FamousMaslina/RAWSpark/releases/tag/V0.4-b0016) · [Earlier releases](https://github.com/FamousMaslina/RAWSpark/releases) · [Build and test](DEVELOPMENT.md)
+[Windows releases](https://github.com/FamousMaslina/RAWSpark/releases) · [Build and test](DEVELOPMENT.md)
 
 | Camera | Input | Default output |
 | --- | --- | --- |
+| [DiMAGE Z2](#konica-minolta-dimage-z2) | EXS-Z2 5,869,568-byte `.RAW` | One native Bayer DNG with available EXIF |
 | [C-720 Ultra Zoom](#olympus-c-720-ultra-zoom) | EXSpark 2,016 × 1,500 `.RAW` | One native Bayer DNG |
 | [C-2 / D-230](#olympus-c-2--d-230) | Completed EXR1 `.BIN` | Natural Color and Grayscale DNGs |
 
@@ -15,10 +16,20 @@ Convert a whole selection of EXSpark photographs in one pass. RAWSpark now accep
 
 1. Copy your files to a PC. Extract the Windows ZIP and keep `_internal` beside `RAWSpark.exe` and `rs.exe`.
 2. Click **Add files**. Use Ctrl or Shift to select several `.BIN` and `.RAW` files together. Add more folders by repeating the selection. Remove unwanted rows or clear the queue.
-3. Choose a C-2 output mode if needed. C-720UZ files always use native Bayer. Enable **Embed the original** for lossless extraction later.
+3. Choose a C-2 output mode if needed. Z2 and C-720UZ files always use native Bayer. Enable **Embed the original** for lossless extraction later.
 4. Choose a destination or leave it blank to save beside each input. Click **Convert all**. The app processes one file at a time. Select a row for the full result.
 
 A bad or blank slot does not stop the rest of the batch. Existing files are never replaced. If two folders contain the same slot name, leave the destination blank or use different output folders. Closing during conversion finishes the current file before exiting.
+
+## Konica Minolta DiMAGE Z2
+
+In EXS-Z2 V1.0 B3, enable **FEATURES → RAW EXIF** before shooting. Convert the `.RAW` directly. No matching JPEG is required. The DNG has standard ISO, exposure time, f-number, exposure program and exposure mode fields. These work independently of **Embed the original**. The RAW does not supply a capture date, focal length or measured white balance. RAWSpark leaves missing exposure tags unset on older captures and when RAW EXIF is off.
+
+The file retains all 2,288 × 1,710 sensor samples with a suggested 2,272 × 1,704 crop. White balance and color are provisional. A damaged metadata block can prevent conversion. Keep the original file. The EXIF checksum only covers the metadata.
+
+~~~powershell
+.\rs.exe PICT0001.RAW PICT0002.RAW -o Converted
+~~~
 
 ## Olympus C-720 Ultra Zoom
 

@@ -1,4 +1,4 @@
-# Building and checking RAWSpark V0.4
+# Building and checking RAWSpark V0.5
 
 Python 3.10+ and NumPy run the CLI. The desktop app also needs Tk. Run from the repository root.
 
@@ -10,12 +10,18 @@ python rs.py --help
 
 ## Windows x64
 
-Build 0016 uses Python 3.13.17 with Tk, NumPy 2.5.5 and PyInstaller 6.22.3. Use a fresh output directory and keep the shared runtime and applicable license notices with the executables.
+Build 0018 uses Python 3.13.17 with Tk, NumPy 2.5.5 and PyInstaller 6.22.3. Use a fresh output directory and keep the shared runtime and applicable license notices with the executables.
 
 ```powershell
 python -m pip install numpy==2.5.5 pyinstaller==6.22.3
 python -m PyInstaller --distpath dist RAWSpark.spec
 ```
+
+## DiMAGE Z2
+
+The [Z2 decoder](z2.py) reverses each four-byte group in the two 2,934,784-byte fields, unpacks pairs of 12-bit samples and interleaves the 855 rows of each field. Each field ends with 424 non-image bytes. RAWSpark checks both tails for characteristic fill. A 216-byte B3 packet in the second tail starts 424 bytes before EOF. The reader checks the signature, CRC32, model, directory structure, fixed EXIF field offsets and exposure bounds. It writes the six supported fields to the Exif IFD referenced by tag 34665 in IFD0. Untagged captures have no Exif IFD. The optional original preserves both tails.
+
+The BGGR plane uses 16-bit words with values from 0 to 4095. Crop origin is (10, 4). The matrix and approximate daylight gains follow LibRaw's Z2 profile. Only the preview is rendered. The camera checks include four B2 RAWs without metadata and four B3 Manual exposures at 1/50 s, f/2.8 and ISO 400, 500, 640 and 800. Source tests use a generated ramp and malformed packet cases.
 
 ## C-720UZ · Firmware V0.1 and V0.2
 

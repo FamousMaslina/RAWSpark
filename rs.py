@@ -5,6 +5,7 @@ import sys
 
 import cmyg
 import c720uz
+import z2
 from capture import SIZE, decode_capture, reconstruct
 from dng import SOFTWARE, encode
 from original import archive, recover
@@ -33,7 +34,7 @@ def _write(paths, contents):
 
 def extract(source: Path, destination: Path | None = None):
     data = recover(source)
-    extension = 'RAW' if len(data) == c720uz.SIZE else 'BIN'
+    extension = 'RAW' if len(data) in (c720uz.SIZE, z2.SIZE) else 'BIN'
     output = (destination or source.parent) / f'{source.stem}-original.{extension}'
     return _write([output], [data])
 
@@ -43,13 +44,19 @@ def convert(source: Path, destination: Path | None = None, mode: str | None = No
     destination = destination or source.parent
     if source.suffix.lower() == '.raw':
         if mode is not None or bayer_copy:
-            raise ValueError('C-720UZ RAW already contains a native Bayer plane. Omit C-2 mode and Bayer options.')
+            raise ValueError('C-720UZ and DiMAGE Z2 RAWs use native Bayer. Omit C-2 mode and Bayer options.')
         with source.open('rb') as f:
-            data = f.read(c720uz.SIZE + 1)
-        pixels = c720uz.decode(data)
+            data = f.read(max(z2.SIZE, c720uz.SIZE) + 1)
+        if len(data) not in (z2.SIZE, c720uz.SIZE):
+            raise ValueError(f'Expected {z2.SIZE:,} bytes for DiMAGE Z2 or {c720uz.SIZE:,} for C-720UZ.')
         original = (source.name, archive(data)) if embed_original else None
         path = destination / (source.stem + '.dng')
-        return _write([path], [c720uz.encode_native(pixels, original)])
+        if len(data) == z2.SIZE:
+            pixels, exif = z2.decode(data)
+            output = z2.encode_native(pixels, exif, original)
+        else:
+            output = c720uz.encode_native(c720uz.decode(data), original)
+        return _write([path], [output])
     if mode is None:
         mode = DEFAULT
     if mode not in MODES:
@@ -93,9 +100,9 @@ def process(source, destination=None, *, mode=None, bayer_copy=False,
 
 
 def main():
-    parser = argparse.ArgumentParser(description=f'{SOFTWARE} | Olympus C-720UZ RAW or C-2 EXR1 to DNG')
+    parser = argparse.ArgumentParser(description=f'{SOFTWARE} | DiMAGE Z2, Olympus C-720UZ or C-2 to DNG')
     parser.add_argument('--version', action='version', version=SOFTWARE)
-    parser.add_argument('sources', nargs='+', type=Path, help='C-720UZ .RAW, C-2 .BIN or DNG for extraction')
+    parser.add_argument('sources', nargs='+', type=Path, help='Z2 or C-720UZ .RAW, C-2 .BIN or DNG for extraction')
     parser.add_argument('-o', '--output', type=Path, help='output directory (default: beside input)')
     parser.add_argument('-m', '--mode', choices=MODES,
                         help='C-2 only. both (default) writes grayscale and Natural Color. cmyg preserves the '
