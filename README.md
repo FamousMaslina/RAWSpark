@@ -23,6 +23,8 @@ A bad or blank slot does not stop the rest of the batch. Existing files are neve
 
 ## Konica Minolta DiMAGE Z2
 
+**✅ Lightroom AI Denoise** worked on an ISO 800 DiMAGE Z2 capture converted to a native Bayer DNG with RAWSpark V0.5. As with the C-720UZ, open the resulting `.dng` in Lightroom and select **Denoise**. No extra Bayer copy is needed.
+
 In EXS-Z2 V1.0 B3, enable **FEATURES → RAW EXIF** before shooting. Convert the `.RAW` directly. No matching JPEG is required. The DNG has standard ISO, exposure time, f-number, exposure program and exposure mode fields. These work independently of **Embed the original**. The RAW does not supply a capture date, focal length or measured white balance. RAWSpark leaves missing exposure tags unset on older captures and when RAW EXIF is off.
 
 The file retains all 2,288 × 1,710 sensor samples with a suggested 2,272 × 1,704 crop. White balance and color are provisional. A damaged metadata block can prevent conversion. Keep the original file. The EXIF checksum only covers the metadata.
