@@ -6,8 +6,8 @@ import numpy as np
 import cmyg
 
 
-VERSION = "V0.5"
-BUILD = "0018"
+VERSION = "V0.6.1"
+BUILD = "0021"
 SOFTWARE = f"RAWSpark {VERSION} Build {BUILD}"
 PACKAGE = f"RAWSpark-{VERSION}-b{BUILD}"
 CROP = (8, 3, 1600, 1200)

@@ -1,15 +1,15 @@
 # RAWSpark
 
-**V0.5 Build 0018 · Konica Minolta DiMAGE Z2, Olympus CAMEDIA C-2 / D-230 and C-720 Ultra Zoom**
+**V0.6.1 Build 0021 · Konica Minolta DiMAGE Z2, Olympus CAMEDIA C-2 / D-230 and C-720 Ultra Zoom**
 
-Convert several EXSpark captures together. DiMAGE Z2 RAWs now export as native Bayer DNGs. When the camera records exposure data, RAWSpark transfers it to standard DNG EXIF fields automatically.
+Convert several EXSpark captures together. RAWSpark now transfers C-720UZ exposure settings to standard DNG EXIF fields and corrects pink skies in affected ISO 64 captures.
 
 [Windows releases](https://github.com/FamousMaslina/RAWSpark/releases) · [Build and test](DEVELOPMENT.md)
 
 | Camera | Input | Default output |
 | --- | --- | --- |
 | [DiMAGE Z2](#konica-minolta-dimage-z2) | EXS-Z2 5,869,568-byte `.RAW` | One native Bayer DNG with available EXIF |
-| [C-720 Ultra Zoom](#olympus-c-720-ultra-zoom) | EXSpark 2,016 × 1,500 `.RAW` | One native Bayer DNG |
+| [C-720 Ultra Zoom](#olympus-c-720-ultra-zoom) | EXSpark 2,016 × 1,500 `.RAW` | One native Bayer DNG with available EXIF |
 | [C-2 / D-230](#olympus-c-2--d-230) | Completed EXR1 `.BIN` | Natural Color and Grayscale DNGs |
 
 ## Convert several photographs
@@ -41,7 +41,11 @@ A completed `.RAW` file such as `P1010024.RAW` becomes `P1010024.dng`. Use **Ext
 
 The DNG stores the full 2,016 × 1,500 sensor mosaic with a suggested 1,984 × 1,488 crop. Colour, white balance, RGGB order, black level and crop are provisional. Adjust white balance in your editor. The original sensor plane is independent of the preview and rendering estimates.
 
-A headerless file cannot identify its camera or verify a checksum. Only use the EXSpark C-720UZ layout, including Firmware V0.1 and V0.2. RAWSpark checks the exact length, ten-bit alignment and capture probes. A valid layout cannot rule out every damaged file. Embedded originals include all source bytes, so leave embedding off when sharing files if you want to keep those bytes private.
+**RAW EXIF.** When EXSpark records exposure data, RAWSpark reads the shutter speed, aperture, ISO and exposure mode from the RAW itself. Two C-720UZ captures at ISO 1250, 1/4 s and f/2.8 in Program AE retained those settings and all 3,024,000 samples in DNG. The matching JPEG is optional. Older files without the exposure packet stay untagged. The packet checksum covers only the metadata.
+
+**Pink sky correction.** Some earlier ISO 64 captures clip at different levels on alternating sensor rows. RAWSpark recognises the pattern and adjusts the DNG white level and exposure baseline. Reconvert the original RAW to apply the correction. It preserves the sensor samples and cannot recover clipped detail. The detector is experimental. A recorded ISO other than 64 keeps the standard white level.
+
+Only use the EXSpark C-720UZ layout. RAWSpark checks the exact length, ten-bit alignment and capture probes. A valid layout cannot rule out every damaged file. Embedded originals include all source bytes, so leave embedding off when sharing files if you want to keep those bytes private.
 
 ## Olympus C-2 / D-230
 

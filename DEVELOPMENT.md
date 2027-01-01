@@ -1,4 +1,4 @@
-# Building and checking RAWSpark V0.5
+# Building and checking RAWSpark V0.6.1
 
 Python 3.10+ and NumPy run the CLI. The desktop app also needs Tk. Run from the repository root.
 
@@ -10,7 +10,7 @@ python rs.py --help
 
 ## Windows x64
 
-Build 0018 uses Python 3.13.17 with Tk, NumPy 2.5.5 and PyInstaller 6.22.3. Use a fresh output directory and keep the shared runtime and applicable license notices with the executables.
+Build 0021 uses Python 3.13.17 with Tk, NumPy 2.5.5 and PyInstaller 6.22.3. Use a fresh output directory and keep the shared runtime and applicable license notices with the executables.
 
 ```powershell
 python -m pip install numpy==2.5.5 pyinstaller==6.22.3
@@ -23,9 +23,11 @@ The [Z2 decoder](z2.py) reverses each four-byte group in the two 2,934,784-byte 
 
 The BGGR plane uses 16-bit words with values from 0 to 4095. Crop origin is (10, 4). The matrix and approximate daylight gains follow LibRaw's Z2 profile. Only the preview is rendered. The camera checks include four B2 RAWs without metadata and four B3 Manual exposures at 1/50 s, f/2.8 and ISO 400, 500, 640 and 800. Source tests use a generated ramp and malformed packet cases.
 
-## C-720UZ · Firmware V0.1 and V0.2
+## C-720UZ · 10-bit Bayer RAW
 
-The [reader and native DNG writer](c720uz.py) accept only 6,048,000 bytes. Each sample occupies bits 15 through 6 of a little-endian 16-bit word. The six low bits must be zero. Every row is checked for capture probes at byte offsets 0, 2016 and 4028. A single-valued file is rejected. There is no EXR1 header, ISO, exposure time or timestamp.
+Build 0021 uses white 755 and baseline 0 EV only when the measured alternating-row saturation pattern is present. See _white_level in c720uz.py. Two ISO 64 daylight frames informed the thresholds. A recorded ISO other than 64 bypasses detection. Untagged files still use the measured pattern. Other scenes remain unverified. The default profile follows below.
+
+The [reader and native DNG writer](c720uz.py) accept only 6,048,000 bytes. Each sample occupies bits 15 through 6 of a little-endian 16-bit word. The six low bits must be zero except for the optional C7X7 packet in bits 0 through 3 of words 32 through 95. Two consecutive nibbles, least significant first, encode one byte. The 32 bytes contain C7X7, two unsigned exposure time fields, two unsigned aperture fields, ISO, native program and CRC32 of the preceding 28 bytes. Integers are little-endian uint32. Native programs 0 to 3 map to P, A, S and M. The remaining programs use Olympus program 5. Every row is checked for capture probes at byte offsets 0, 2016 and 4028. A single-valued file is rejected. No EXR1 header or timestamp is present.
 
 The DNG preserves every sample. The suggested crop starts at (16, 6), with provisional RGGB phase, black 16 and white 1023. A D65 matrix and a midtone estimate supply initial colour. The RGB thumbnail is derived from the crop. No rendering adjustments are applied to the stored mosaic. Optional lossless embedding preserves the complete RAW. On recovery RAWSpark validates the embedded file and chooses the output extension from the verified layout.
 

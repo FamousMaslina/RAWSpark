@@ -55,7 +55,8 @@ def convert(source: Path, destination: Path | None = None, mode: str | None = No
             pixels, exif = z2.decode(data)
             output = z2.encode_native(pixels, exif, original)
         else:
-            output = c720uz.encode_native(c720uz.decode(data), original)
+            pixels, exif = c720uz.decode_with_exif(data)
+            output = c720uz.encode_native(pixels, original, exif)
         return _write([path], [output])
     if mode is None:
         mode = DEFAULT

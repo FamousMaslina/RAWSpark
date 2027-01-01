@@ -454,6 +454,69 @@ class TestRS(unittest.TestCase):
                     rs.convert(path)
                 self.assertFalse(list(self.out.glob('*.dng')))
 
+    def test_b7_exposure(self):
+        raw = bytearray(struct.pack('<HH', 64, 128) * (c720uz.SIZE // 4))
+        expected = c720uz.decode(raw)
+        def stamp(mode):
+            body = struct.pack('<4s6I', b'C7X7', 1, 250, 28, 10, 80, mode)
+            for i, v in enumerate(body + struct.pack('<I', zlib.crc32(body))):
+                raw[64+4*i] = (raw[64+4*i] & 192) | (v & 15)
+                raw[66+4*i] = (raw[66+4*i] & 192) | (v >> 4)
+        for mode, program in enumerate([2, 3, 4, 1, 5, 5, 5, 5, 5]):
+            stamp(mode)
+            pixels, exif = c720uz.decode_with_exif(raw)
+            np.testing.assert_array_equal(pixels, expected)
+            self.assertEqual(exif[34850], dng._tag(dng.SHORT, program))
+        stamp(9)
+        with self.assertRaises(ValueError):
+            c720uz.decode(raw)
+        for offset, mask in [(64, 1), (80, 1), (94, 16), (192, 1)]:
+            stamp(3)
+            raw[offset] ^= mask
+            with self.assertRaises(ValueError):
+                c720uz.decode(raw)
+            raw[offset] ^= mask
+
+    def test_c720uz_highlight_plateau(self):
+        x = np.zeros((64, 64), dtype=np.uint16)
+        x[0, 0] = 880
+        x[2:18:2] = 828
+        x[3:18:2] = 787
+        self.assertEqual(c720uz._white_level(x), 1023)
+        x[2::2] = 828
+        x[3::2] = 787
+        self.assertEqual(c720uz._white_level(x), 755)
+        x[0, 0] = 1023
+        self.assertEqual(c720uz._white_level(x), 1023)
+        x[0, 0] = 880
+        x[3::2] = 816
+        self.assertEqual(c720uz._white_level(x), 1023)
+
+    def test_c720uz_pink_sky_dng(self):
+        pixels = np.zeros((1500, 2016), dtype='<u2')
+        pixels[::2, :] = 828
+        pixels[1::2, :] = 787
+        pixels[0, 0] = 880
+        for iso, white, baseline in [(None, 755, 0), (64, 755, 0),
+                                     (80, 1023, 4), (1250, 1023, 4)]:
+            data = bytearray((pixels << 6).tobytes())
+            if iso is not None:
+                body = struct.pack('<4s6I', b'C7X7', 1, 250, 28, 10, iso, 3)
+                for i, v in enumerate(body + struct.pack('<I', zlib.crc32(body))):
+                    data[64+4*i] |= v & 15
+                    data[66+4*i] |= v >> 4
+            path = self.out / f'sky-{iso}.RAW'
+            path.write_bytes(data)
+            output, = rs.convert(path)
+            with tifffile.TiffFile(output) as t:
+                main = t.pages[0]
+                self.assertEqual(main.tags[50730].value, (baseline, 10))
+                self.assertEqual(main.pages[0].tags[50717].value, white)
+                self.assertEqual(34665 in main.tags, iso is not None)
+                if iso is not None:
+                    self.assertEqual(main.tags[34665].value['ISOSpeedRatings'], iso)
+                np.testing.assert_array_equal(main.pages[0].asarray(), pixels)
+
     def test_c720uz_native_and_extract(self):
         source = self.out / 'P1010010.RaW'
         expected = (np.arange(2016*1500) % 1024).astype('<u2').reshape(1500, 2016)
